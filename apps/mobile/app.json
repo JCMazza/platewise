@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "Platewise",
+    "slug": "platewise",
+    "version": "0.1.0",
+    "platforms": ["ios", "android"],
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "platewise",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "app.platewise.mobile",
+      "supportsTablet": true,
+      "config": { "usesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "app.platewise.mobile",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "backgroundColor": "#1C6B58",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"]
+    },
+    "plugins": [
+      ["./plugins/with-cmake-version", { "version": "3.31.6" }],
+      "expo-router",
+      "expo-sqlite",
+      "expo-image",
+      "expo-video",
+      ["expo-secure-store", { "faceIDPermission": false }],
+      ["expo-splash-screen", { "backgroundColor": "#1C6B58", "image": "./assets/images/splash-icon.png", "imageWidth": 120 }],
+      ["expo-camera", { "cameraPermission": "Platewise uses the camera to photograph your food and to scan barcodes.", "microphonePermission": false, "recordAudioAndroid": false }],
+      ["expo-image-picker", { "photosPermission": "Platewise reads the pictures and videos of food that you pick.", "microphonePermission": false }],
+      [
+        "expo-sharing",
+        {
+          "ios": { "enabled": true, "activationRule": { "supportsImageWithMaxCount": 1, "supportsMovieWithMaxCount": 1 } },
+          "android": { "enabled": true, "singleShareMimeTypes": ["image/*", "video/*"] }
+        }
+      ]
+    ],
+    "experiments": { "typedRoutes": true, "reactCompiler": true }
+  }
+}

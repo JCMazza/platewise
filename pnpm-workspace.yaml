@@ -1,0 +1,6 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+# Some React Native libraries still fail to resolve from isolated installs,
+# and hoisting keeps Windows paths short enough for native builds.
+nodeLinker: hoisted
