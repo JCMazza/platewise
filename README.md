@@ -1,5 +1,7 @@
 # Platewise
 
+> **Early concept, prototype and experiment.** This project explores what a photo-first food diary could look like. It is not a finished product, its calorie estimates have not been validated, and it is not medical or dietary advice.
+
 A food diary for iOS and Android. Take a photo or a short video, share a screenshot, scan a barcode, search, or type what you had. AI drafts the meal, the calories come from a food database, and nothing is logged until you have checked it.
 
 | Log food any way you like | Check the draft | See the day |
@@ -19,7 +21,7 @@ The screenshots show demo mode, with sample data and a drawn test picture.
 
 ## Status
 
-An early version (0.1), not a finished product.
+An early concept and prototype (0.1), built as an experiment. Expect rough edges and breaking changes.
 
 - **Android:** built and tried on an emulator (Android 15).
 - **iOS:** the JavaScript bundle builds, but the app has not been built or run on an iPhone or simulator yet.
@@ -84,7 +86,7 @@ Design rules worth keeping:
 - **USDA FoodData Central** (public domain) is bundled for offline search. The bundle is a starter set. `tools/catalog/build.mjs` also accepts the full JSON downloads from <https://fdc.nal.usda.gov/download-datasets>.
 - **Open Food Facts** (Open Database Licence) is queried from the phone for barcodes. Its attribution on the About screen has to stay.
 
-## Before a release
+## If this became a real product
 
 - [ ] Host the API behind HTTPS and set `EXPO_PUBLIC_API_URL` for the build. A release build without it stops with an error on start.
 - [ ] Replace the in-memory quota (`InMemoryDailyQuota`) with a shared store if you run more than one server. It also resets on restart.
@@ -100,6 +102,8 @@ Design rules worth keeping:
 
 Accounts and sync, weight and water tracking, Apple Health and Health Connect, recipes, voice, reminders, subscriptions.
 
-## Licence
+## Copyright
 
-No licence has been chosen yet, so the usual copyright rules apply to the code. The bundled USDA data is in the public domain. Open Food Facts data is available under the Open Database Licence.
+Copyright © 2026 JCMazza. All rights reserved.
+
+The code is public to read, but no licence to reuse it is granted. The bundled USDA data is in the public domain. Open Food Facts data is available under the Open Database Licence.
