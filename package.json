@@ -1,6 +1,7 @@
 {
   "name": "platewise",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "packageManager": "pnpm@10.23.0",
