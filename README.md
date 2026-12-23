@@ -102,4 +102,4 @@ Accounts and sync, weight and water tracking, Apple Health and Health Connect, r
 
 ## Licence
 
-The code is available under the [MIT licence](LICENSE). The bundled USDA data is in the public domain. Open Food Facts data is available under the Open Database Licence.
+No licence has been chosen yet, so the usual copyright rules apply to the code. The bundled USDA data is in the public domain. Open Food Facts data is available under the Open Database Licence.

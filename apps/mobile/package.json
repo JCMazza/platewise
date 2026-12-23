@@ -59,7 +59,6 @@
     "lint": "eslint src"
   },
   "private": true,
-  "license": "MIT",
   "jest": {
     "preset": "jest-expo",
     "moduleNameMapper": {
