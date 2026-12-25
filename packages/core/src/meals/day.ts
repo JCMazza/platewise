@@ -23,3 +23,19 @@ export function addDays(day: Day, count: number): Day {
 export function daysEnding(end: Day, count: number): Day[] {
   return Array.from({ length: count }, (_, index) => addDays(end, index - count + 1));
 }
+
+const DAY_MS = 86_400_000;
+
+/** Whole days from `from` to `to`; negative when `to` is the earlier one. */
+export function daysBetween(from: Day, to: Day): number {
+  return Math.round((dayToDate(to).getTime() - dayToDate(from).getTime()) / DAY_MS);
+}
+
+/**
+ * The last day of the page that holds `day`, when the past is cut into pages of `length` days
+ * counted back from `today`. A day picker that shows one page stays put while a day on it is chosen.
+ */
+export function pageEnding(day: Day, today: Day, length: number): Day {
+  const back = Math.max(0, daysBetween(day, today));
+  return addDays(today, -Math.floor(back / length) * length);
+}

@@ -22,6 +22,13 @@ const item = (
   statedNutrition: null,
 });
 
+/** The model writes names the way they are shown, so its stand-in does too: "Chicken", also when "chicken" was typed. */
+const asWritten = (words: string) => words.charAt(0).toLocaleUpperCase() + words.slice(1);
+/** "a banana" names a banana. */
+const withoutArticle = (words: string) => words.replace(/^(?:an?|some)\s+/i, '');
+/** A sentence longer than this is a description, and no longer the name of a meal. */
+const MAX_TITLE_LENGTH = 60;
+
 const SAMPLE_MEAL: ObservedMeal = {
   title: 'Salmon, rice and broccoli',
   items: [
@@ -41,10 +48,11 @@ export class DemoMealVision implements MealVision {
 export class DemoMealLanguage implements MealLanguage {
   /** Treats each comma- or "and"-separated part as one 100 g item. */
   async observe(text: string): Promise<ObservedMeal> {
-    const names = text.split(/,|\band\b/i).map((part) => part.trim()).filter(Boolean).slice(0, 10);
+    const names = text.split(/,|\band\b/i).map((part) => withoutArticle(part.trim())).filter(Boolean).slice(0, 10);
+    const title = text.trim();
     return {
-      title: '',
-      items: names.map((name) => item(name, name, [70, 100, 150], [150, 6, 18, 6, 2], 'Sample portion of 100 g')),
+      title: title.length <= MAX_TITLE_LENGTH ? asWritten(title) : '',
+      items: names.map((name) => item(asWritten(name), name, [70, 100, 150], [150, 6, 18, 6, 2], 'Sample data')),
       clarification: null,
     };
   }

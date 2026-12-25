@@ -11,23 +11,70 @@ export interface CatalogFood {
 /** USDA's notes that a detail was not recorded: "NFS" and "NS as to part". They mean the everyday form of the food. */
 const UNSPECIFIED = /,?\s*\b(?:NFS\b|NS as to [^,]+|as ingredient\b)/g;
 
-/** A USDA name or measure without its database jargon: "Milk, NFS" reads "Milk". */
+/** A USDA name or measure without its database jargon: "Milk, NFS" reads "Milk", and "1 fl oz (NFS)" reads "1 fl oz". */
 export function readableName(name: string): string {
-  return name.replace(UNSPECIFIED, '').replace(/\s+/g, ' ').trim();
+  return name
+    .replace(UNSPECIFIED, '')
+    .replace(/\(\s*\)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-const TYPICAL_SERVING_KCAL = 150;
-const MAX_SERVING_GRAMS = 500;
+/**
+ * What a measure is called on a button, where its weight follows in brackets: "1/2 chicken (yield after cooking, bone
+ * removed)" reads "1/2 chicken", "1 cup (8 fl oz)" reads "1 cup, 8 fl oz", and "1 100 calorie package" reads
+ * "1 package, 100 calories".
+ */
+export function readableMeasure(label: string): string {
+  return readableName(label)
+    .replace(/ \(yield after cooking[^)]*\)/, '')
+    .replace(/ \(([^)]*)\)/g, ', $1')
+    .replace(/^1 (\d+) calorie (.+)$/, '1 $2, $1 calories')
+    .replace(/^1 ([\d.]+ (?:fl )?oz) (.+)$/, '1 $2, $1');
+}
+
+/** What a serving comes to for most foods. */
+const SERVING_KCAL = 150;
+/** Vegetables, soup and coffee hold far less, however much of them there is. Counted as if they held this much, a serving of them is a bowl or a big cup. */
+const LIGHT_KCAL_PER_100G = 60;
+/** Half a litre of a soft drink still counts as a serving, a head of lettuce does not. */
+const MAX_SERVING_GRAMS = 525;
+/** More than this is rarely meant when there is a smaller measure: a cup of sugar, a cup of nuts. */
+const MAX_SERVING_KCAL = 650;
+/** What is smaller than this comes in handfuls: a pea, a nut, a strawberry. */
+const MIN_PIECE = { grams: 30, kcal: 60 };
+
+/** What is measured with a spoon is eaten by the spoon: oil, jam, a sauce. */
+const SPOON = /\b(?:tablespoon|teaspoon)\b/;
+/** Other measures of volume and weight, and what a shop packs. Nobody thinks of a banana by the cup. */
+const NOT_A_PIECE = /\b(?:cup|oz|container|package|packet|pouch|bag|box|order|serving)\b/;
+/** Words that tell a bigger one from a smaller one or from a part, and say nothing else. */
+const SIZE_WORDS = new Set(['small', 'medium', 'large', 'extra', 'regular', 'any', 'size', 'whole', 'fruit', 'item']);
+/** Of several sizes the one in the middle. Ice cream comes in scoops. */
+const USUAL_SIZE = /\b(?:medium|regular|standard|scoop)\b/;
 
 /**
- * The amount to start from when a food is picked by hand. The database lists portions in no
- * useful order, from one almond to a whole melon, so this takes the one closest to a normal serving.
+ * The amount to start from when a food is picked by hand. The database lists portions in no useful order, from one
+ * almond to a whole melon. People count what they can count, so one of the food comes first (a banana, an egg, a
+ * medium apple), then a piece of it (a slice, a fillet), then a spoonful. Otherwise it is the measure closest to a serving.
  */
-export function defaultPortion({ per100g, portions }: Pick<CatalogFood, 'per100g' | 'portions'>): Portion {
-  const distance = ({ grams }: Portion) => Math.abs((per100g.kcal * grams) / 100 - TYPICAL_SERVING_KCAL);
-  const usable = portions.filter(({ grams }) => grams <= MAX_SERVING_GRAMS);
-  const [closest] = [...usable].sort((a, b) => distance(a) - distance(b));
-  return closest ?? { label: '100 g', grams: 100 };
+export function defaultPortion({ name, per100g, portions }: Pick<CatalogFood, 'name' | 'per100g' | 'portions'>): Portion {
+  const kcal = ({ grams }: Portion) => (per100g.kcal * grams) / 100;
+  // By how many times it is off: one pea is much further from a serving than two cups of peas.
+  const distance = ({ grams }: Portion) => Math.abs(Math.log((Math.max(per100g.kcal, LIGHT_KCAL_PER_100G) * grams) / 100 / SERVING_KCAL));
+  const foodWords = new Set(toWords(name));
+  const rank = (portion: Portion) => {
+    const { label, grams } = portion;
+    if (kcal(portion) > MAX_SERVING_KCAL) return 6;
+    if (SPOON.test(label)) return 4;
+    if (NOT_A_PIECE.test(label) || (grams < MIN_PIECE.grams && kcal(portion) < MIN_PIECE.kcal)) return 5;
+    const isOneOfIt = label.startsWith('1 ') && toWords(label.slice(2)).every((word) => foodWords.has(word) || SIZE_WORDS.has(word));
+    return (isOneOfIt ? 0 : 2) + (USUAL_SIZE.test(label) ? 0 : 1);
+  };
+  const [best] = portions
+    .filter(({ grams }) => grams <= MAX_SERVING_GRAMS)
+    .sort((a, b) => rank(a) - rank(b) || distance(a) - distance(b) || a.label.length - b.label.length);
+  return best ?? { label: '100 g', grams: 100 };
 }
 
 export interface FoodCatalog {
@@ -49,12 +96,20 @@ interface IndexedFood {
 const SYNONYMS: Record<string, string> = {
   aubergine: 'eggplant',
   beetroot: 'beets',
+  cola: 'soft drink',
   courgette: 'summer squash green',
+  crisp: 'potato chips',
+  donut: 'doughnut',
   fry: 'french fries',
   garbanzo: 'chickpeas',
+  hotdog: 'hot dog',
+  mayo: 'mayonnaise',
+  mince: 'ground beef',
   porridge: 'oatmeal',
   prawn: 'shrimp',
   rocket: 'arugula',
+  soda: 'soft drink',
+  spaghetti: 'pasta',
   wholemeal: 'whole wheat',
   yoghurt: 'yogurt',
   zucchini: 'summer squash green',
@@ -67,7 +122,7 @@ const NEUTRAL = new Set(['baked', 'broiled', 'roasted', 'skin', 'eaten']);
 /** Forms that are rarely meant unless the query says so. */
 const UNUSUAL = new Set(['baby', 'canned', 'ground', 'imitation', 'infant', 'meatless', 'pickled', 'substitute']);
 /** Foods that are eaten cooked, so that "raw" is not their everyday form. */
-const EATEN_COOKED = new Set(['beef', 'chicken', 'duck', 'fish', 'lamb', 'pork', 'shrimp', 'turkey', 'veal']);
+const EATEN_COOKED = new Set(['beef', 'chicken', 'duck', 'fish', 'lamb', 'lentil', 'pork', 'rice', 'shrimp', 'turkey', 'veal']);
 
 /** Stands for "raw" in the name of a food that is eaten cooked. */
 const UNCOOKED = 'raw!';
@@ -161,12 +216,17 @@ export function createCatalog(foods: readonly CatalogFood[]): FoodCatalog {
     search(query, limit = 20) {
       const queries = toQueries(query);
       if (queries.length === 0) return [];
-      return index
-        .map((entry) => ({ entry, score: Math.max(...queries.map((candidate) => score(candidate, entry))) }))
+      const found = new Map<string, CatalogFood>();
+      index
+        .map((entry) => ({ food: entry.food, score: Math.max(...queries.map((candidate) => score(candidate, entry))) }))
         .filter((result) => result.score > 0.1)
-        .sort((a, b) => b.score - a.score || a.entry.food.name.length - b.entry.food.name.length)
-        .slice(0, limit)
-        .map((result) => result.entry.food);
+        .sort((a, b) => b.score - a.score || a.food.name.length - b.food.name.length)
+        .forEach(({ food }) => {
+          // "Rice, white, cooked, NS as to fat" and "Rice, white, cooked, as ingredient" read the same without the jargon.
+          const name = readableName(food.name);
+          if (!found.has(name)) found.set(name, food);
+        });
+      return [...found.values()].slice(0, limit);
     },
   };
 }

@@ -8,8 +8,9 @@ export function toCsv(meals: readonly DiaryMeal[]): string {
     meal.items.map((item) => {
       const { kcal, protein, carbs, fat, fiber } = itemNutrients(item);
       const grams = item.weightUnknown ? '' : item.grams.likely.toFixed(1);
-      const numbers = [kcal, protein, carbs, fat, fiber].map((value) => value.toFixed(1));
-      return [meal.day, meal.slot, meal.title, item.name, grams, ...numbers, item.source.kind];
+      const macros = [protein, carbs, fat, fiber].map((value) => value.toFixed(1));
+      // Whole kcal, as the diary counts them. The rows of a day then come to the total that the app shows for it.
+      return [meal.day, meal.slot, meal.title, item.name, grams, String(Math.round(kcal)), ...macros, item.source.kind];
     }),
   );
   return [HEADER, ...rows].map((row) => row.map(escapeCell).join(',')).join('\r\n');

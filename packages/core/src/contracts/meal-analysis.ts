@@ -25,8 +25,11 @@ export type ScanRequest = z.infer<typeof scanRequestSchema>;
 export const describeRequestSchema = z.object({ text: z.string().trim().min(1).max(1000) });
 export type DescribeRequest = z.infer<typeof describeRequestSchema>;
 
+/** How many foods a meal can have to be corrected in words. */
+export const MAX_REVISED_ITEMS = 30;
+
 export const reviseRequestSchema = z.object({
-  items: z.array(foodItemSchema).min(1).max(30),
+  items: z.array(foodItemSchema).min(1).max(MAX_REVISED_ITEMS),
   instruction: z.string().trim().min(1).max(500),
 });
 export type ReviseRequest = z.infer<typeof reviseRequestSchema>;

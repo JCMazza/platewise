@@ -39,23 +39,24 @@ export interface AppDependencies {
 
 export function createApp({ analyzer, quota, limits, clientIp, logError, demo }: AppDependencies): Hono {
   const app = new Hono();
+  const tooLarge = (context: Context) => fail(context, 'invalid-request', 'The images are too large.');
 
   const limited = (scope: 'scans' | 'text'): MiddlewareHandler => {
     return async (context, next) => {
       const deviceId = context.req.header('x-device-id') ?? '';
       if (!DEVICE_ID.test(deviceId)) return fail(context, 'invalid-request', 'Missing or malformed X-Device-Id.');
       // The device id is chosen by the client, so the address limit is what caps abuse.
-      const decision = [
-        quota.take(`ip:${clientIp(context)}`, limits.perIp),
-        quota.take(`${scope}:${deviceId}`, limits[scope]),
-      ].find(({ allowed }) => !allowed);
-      if (decision) {
-        context.header('retry-after', String(decision.retryAfterSeconds));
+      const { allowed, retryAfterSeconds } = quota.take({
+        [`ip:${clientIp(context)}`]: limits.perIp,
+        [`${scope}:${deviceId}`]: limits[scope],
+      });
+      if (!allowed) {
+        context.header('retry-after', String(retryAfterSeconds));
         return fail(
           context,
           'quota-exceeded',
           'Daily analysis limit reached. Search and manual entry still work.',
-          decision.retryAfterSeconds,
+          retryAfterSeconds,
         );
       }
       return next();
@@ -63,12 +64,28 @@ export function createApp({ analyzer, quota, limits, clientIp, logError, demo }:
   };
 
   app.use(secureHeaders());
-  app.use(
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: (context) => fail(context, 'invalid-request', 'The images are too large.'),
-    }),
-  );
+  app.use(async (context, next) => {
+    // The one refusal that is made without the body is the one about its size, and it has to come
+    // before anything asks for the body: asking starts the reading. What was announced and is
+    // never asked for, Node throws away as it arrives, for a moment, and then closes the connection.
+    if (Number(context.req.header('content-length')) > MAX_BODY_BYTES) return tooLarge(context);
+    await next();
+    // Every other refusal waits until the upload has arrived. A client that is still sending when
+    // the answer comes often finds the connection closed instead, and the app then says "offline"
+    // where it should say that the daily limit is reached.
+    if (!context.res.ok) await discardBody(context.req.raw);
+  });
+  // For a body that does not announce its size: this counts it while it arrives.
+  const countBody = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: tooLarge });
+  app.use(async (context, next) => {
+    // The count fails when the client hangs up half way. Nobody waits for the answer then, and
+    // nothing is wrong with the server, so that stays out of the error log. Only the count is
+    // caught here: the rest of the request starts after it, and what fails there is reported.
+    const refusal = await countBody(context, async () => undefined).catch(() =>
+      fail(context, 'invalid-request', 'The upload did not arrive in full.'),
+    );
+    return refusal ?? next();
+  });
 
   app.get('/health', (context) => context.json({ status: 'ok', demo }));
 
@@ -99,6 +116,14 @@ async function readBody<Schema extends z.ZodType>(context: Context, schema: Sche
   const result = schema.safeParse(body);
   if (!result.success) throw new AnalysisError('invalid-request', z.prettifyError(result.error));
   return result.data;
+}
+
+/** Reads what is left of a request and throws it away, without holding it in memory. */
+async function discardBody(request: Request): Promise<void> {
+  // A body that somebody read, or is reading, is theirs.
+  if (request.bodyUsed || !request.body || request.body.locked) return;
+  // This fails when the client hangs up half way. Then nobody waits for the answer either.
+  await request.body.pipeTo(new WritableStream()).catch(() => undefined);
 }
 
 function fail(context: Context, code: ApiErrorCode, message: string, retryAfterSeconds?: number) {

@@ -41,8 +41,13 @@ export function itemKcal(item: FoodItem): Estimate {
   return scaleEstimate(item.grams, item.per100g.kcal / 100);
 }
 
+/**
+ * Every food counts with whole kcal, as it is shown. Rounded only at the end, a list of five foods with 145.5 kcal each would
+ * say 146 five times and 728 above them.
+ */
 export function totalNutrients(items: readonly FoodItem[]): Nutrients {
-  return sumNutrients(items.map(itemNutrients));
+  const total = sumNutrients(items.map(itemNutrients));
+  return { ...total, kcal: items.reduce((sum, item) => sum + Math.round(itemNutrients(item).kcal), 0) };
 }
 
 export function totalKcal(items: readonly FoodItem[]): Estimate {
@@ -58,6 +63,11 @@ export function withGrams(item: FoodItem, grams: number): FoodItem {
 export function withKnownWeight(item: FoodItem, grams: number): FoodItem {
   const { weightUnknown: _unknown, ...known } = item;
   return { ...known, grams: exactly(grams), per100g: per100gFrom(itemNutrients(item), grams) };
+}
+
+/** Takes the weight back: what the item adds up to counts as one portion again. */
+export function withUnknownWeight(item: FoodItem): FoodItem {
+  return { ...item, grams: exactly(100), per100g: itemNutrients(item), weightUnknown: true };
 }
 
 /** "I ate half of it": scales the portion and keeps the relative uncertainty. */

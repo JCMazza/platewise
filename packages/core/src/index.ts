@@ -8,3 +8,4 @@ export * from './meals/meal';
 export * from './nutrition/estimate';
 export * from './nutrition/nutrients';
 export * from './targets/targets';
+export * from './text/digits';

@@ -43,7 +43,7 @@ export class StructuredModel {
   ): Promise<z.infer<Schema> | undefined> {
     const response = await this.send(schema, system, content, signal);
     if (response.stop_reason === 'refusal') {
-      throw new AnalysisError('declined', 'This could not be analysed. You can still add the food manually.');
+      throw new AnalysisError('declined', 'This could not be analyzed. You can still add the food manually.');
     }
     if (response.stop_reason !== 'end_turn') return undefined;
     const text = response.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');

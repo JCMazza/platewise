@@ -16,12 +16,12 @@ The screenshots show demo mode, with sample data and a drawn test picture.
 - **Typing, barcode, search and manual entry** are always there. Search works offline, and none of the last three needs AI.
 - **Estimates look like estimates.** Photo results show a calorie range and the source of every food.
 - **Quick to correct.** Change an amount, add the cooking fat a camera cannot see, or write "it was turkey, not chicken".
-- **Private by default.** No account. The diary stays on the phone, AI is off until you allow it, and you can export or delete everything.
+- **Private by default.** No account. The diary stays on the phone, AI is off until you allow it, and you can export the diary as a CSV file or delete your data at any time. A privacy page in the app says what is stored and what is sent.
 - **Calm.** The target is optional, there are no streaks or red warnings, and the numbers can be hidden.
 
 ## Status
 
-An early concept and prototype (0.1), built as an experiment and still heavily untested. Expect bugs, rough edges and breaking changes. There are automated tests, but no one has used it day to day, and it has never run on a real phone.
+An early concept and prototype (0.1), built as an experiment and still heavily untested. Expect bugs, rough edges and breaking changes. There are automated tests at every level (see [Tests](#tests)), but no one has used it day to day, and it has never run on a real phone.
 
 - **Android:** built and tried on an emulator (Android 15).
 - **iOS:** the JavaScript bundle builds, but the app has not been built or run on an iPhone or simulator yet.
@@ -31,7 +31,7 @@ An early concept and prototype (0.1), built as an experiment and still heavily u
 
 ## Built with
 
-Expo SDK 58, React Native 0.88, React 19.3 and TypeScript 6 for the app. Hono and the Anthropic SDK for the server. SQLite, Zustand, TanStack Query and Zod.
+Expo SDK 58, React Native 0.88, React 19.3 and TypeScript 6 for the app. Hono and the Anthropic SDK for the server. SQLite, Zustand, TanStack Query and Zod. Type is set in Instrument Serif and Instrument Sans.
 
 ## Run it
 
@@ -47,11 +47,24 @@ The app uses native modules, so it needs a development build: `pnpm --filter @pl
 
 Without an API key the server runs in **demo mode**: every analysis returns sample data, marked as such in the app. For real analysis copy `apps/api/.env.example` to `apps/api/.env` and set `ANTHROPIC_API_KEY`.
 
+On Windows, turn on long paths and keep the project in a short folder such as `C:\dev\platewise`. `apps/mobile/plugins/with-cmake-version.js` selects a CMake that can handle the long file names React Native generates.
+
+## Tests
+
 ```sh
-pnpm check     # types, lint and tests for all packages
+pnpm check        # types, lint and every test except the ones on a device
+pnpm e2e          # only the end-to-end tests of the server
+pnpm e2e:device   # the app on an Android emulator
 ```
 
-On Windows, turn on long paths and keep the project in a short folder such as `C:\dev\platewise`. `apps/mobile/plugins/with-cmake-version.js` selects a CMake that can handle the long file names React Native generates.
+| Level | What it runs | Where |
+| --- | --- | --- |
+| Unit | Nutrition maths, meals, targets and the catalogue. The server's routes and analysis. The UI kit, colour contrast and formatting. | `packages/core`, `apps/api`, `apps/mobile/__tests__` |
+| Integration | The whole app on its real routes, with a database in memory and stand-ins for camera, network and files. | `apps/mobile/__tests__` |
+| End to end, server | The real server as a process, called by the app's own client. | `e2e/api` |
+| End to end, device | The installed app on an Android emulator, driven through `adb`. | `e2e/device` |
+
+No test reaches a paid AI service: the server under test runs in demo mode. The server suite refuses to go on with a server that is not in demo mode. The device suite checks the local server before it starts, and its AI journeys require the notice with which the app marks sample data. GitHub Actions runs the same three steps as `pnpm check` (type-check, lint, tests) on every push and pull request: `.github/workflows/ci.yml` lists them one by one. The device tests need an emulator with a development build, so they are run by hand: [e2e/README.md](e2e/README.md) says how.
 
 ## How it fits together
 
@@ -59,8 +72,9 @@ On Windows, turn on long paths and keep the project in a short folder such as `C
 packages/core    Domain, no framework: nutrition maths, meals, targets, food catalogue, API contracts
 apps/api         Hono server: the only place that talks to an AI provider
 apps/mobile      Expo app: screens, on-device diary, camera, barcode lookup
+e2e              End-to-end tests: the server as a process, and the app on an emulator
 tools/catalog    Builds the bundled food catalogue from USDA FoodData Central
-docs             Screenshots
+docs             Screenshots and the privacy notes
 ```
 
 What happens to a photo:
@@ -79,12 +93,17 @@ Design rules worth keeping:
 - **One composition root per app**: `apps/api/src/main.ts` and `apps/mobile/src/services/create-app-services.ts`. Everything else receives what it needs, so tests use fakes.
 - **One draft.** Every way of logging fills the same draft (`features/draft/draft-store.ts`) and ends on the same review screen.
 - **Routes are thin.** Files in `src/app` only point to a feature. Lint rules stop features from importing routes and the UI kit from importing features.
+- **One look.** Colours, type, spacing and every control come from `apps/mobile/src/ui`. Screens do not pick their own, and a test checks the contrast of each colour pair in light and dark.
 - **Consent is enforced in the API client**, not only on screen: without it no request to the AI leaves the phone.
+
+## Privacy
+
+What the app stores and what it sends is written down in [docs/privacy-policy.md](docs/privacy-policy.md). The app shows the same text under Settings, and links to it before the first question it asks. The notes were written to match what the code does. No lawyer has reviewed them.
 
 ## Food data
 
 - **USDA FoodData Central** (public domain) is bundled for offline search. The bundle is a starter set. `tools/catalog/build.mjs` also accepts the full JSON downloads from <https://fdc.nal.usda.gov/download-datasets>.
-- **Open Food Facts** (Open Database Licence) is queried from the phone for barcodes. Its attribution on the About screen has to stay.
+- **Open Food Facts** (Open Database License) is queried from the phone for barcodes. Its attribution on the About screen has to stay.
 
 ## If this became a real product
 
@@ -93,9 +112,10 @@ Design rules worth keeping:
 - [ ] Add app attestation (App Attest, Play Integrity). The device id is chosen by the client, so today only the per-connection limit slows down someone determined.
 - [ ] Set a spending limit at your AI provider.
 - [ ] Measure accuracy and cost on your own set of weighed meals before you make any claim about either.
-- [ ] Publish a privacy policy and fill in the store privacy forms: photos, text and the foods of a corrected meal go to your server and to Anthropic.
+- [ ] Have the privacy notes reviewed by a lawyer, publish them at a public address, and fill in the store privacy forms: photos, text and the foods of a corrected meal go to your server and to Anthropic. Google's ML Kit, which reads barcodes on Android, collects device and usage data that belongs in the Play Data safety form.
 - [ ] Complete the Google Play health apps declaration, and set the 18+ audience in both stores.
 - [ ] Have the safety texts and calorie limits reviewed by a dietitian.
+- [ ] Add a page to the app with the licences of the open-source parts it is built from.
 - [ ] Choose your own name, bundle identifiers and icon.
 
 ## Not built yet
@@ -106,4 +126,4 @@ Accounts and sync, weight and water tracking, Apple Health and Health Connect, r
 
 Copyright © 2026 JCMazza. All rights reserved.
 
-The code is public to read, but no licence to reuse it is granted. The bundled USDA data is in the public domain. Open Food Facts data is available under the Open Database Licence.
+The code is public to read, but no licence to reuse it is granted. The bundled USDA data is in the public domain. Open Food Facts data is available under the Open Database License. The Instrument Serif and Instrument Sans typefaces are used under the SIL Open Font License, and the Material Symbols icons under the Apache License 2.0.

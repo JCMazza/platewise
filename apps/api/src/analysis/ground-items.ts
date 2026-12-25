@@ -4,6 +4,7 @@ import {
   toEstimate,
   type CatalogFood,
   type Confidence,
+  type Estimate,
   type FoodCatalog,
   type FoodItem,
   type Nutrients,
@@ -67,12 +68,21 @@ function findCandidates(item: ObservedItem, catalog: FoodCatalog): CatalogFood[]
   return [...new Map(found.map((food) => [food.fdcId, food])).values()];
 }
 
-function toFoodItem(item: ObservedItem, match: CatalogFood | undefined, id: string): FoodItem {
+/** The weight a model gave, in order and within what one food of a meal can weigh. */
+export function plausibleGrams({ low, likely, high }: ObservedItem['grams']): Estimate {
   const cap = (grams: number) => Math.min(grams, MAX_ITEM_GRAMS);
+  return toEstimate(cap(low), cap(likely), cap(high));
+}
+
+export function nameOf({ name }: Pick<ObservedItem, 'name'>): string {
+  return name.trim().slice(0, 200) || 'Food';
+}
+
+function toFoodItem(item: ObservedItem, match: CatalogFood | undefined, id: string): FoodItem {
   const base = {
     id,
-    name: item.name.trim().slice(0, 200) || 'Food',
-    grams: toEstimate(cap(item.grams.low), cap(item.grams.likely), cap(item.grams.high)),
+    name: nameOf(item),
+    grams: plausibleGrams(item.grams),
     confidence: item.confidence,
     ...(item.assumption ? { assumption: item.assumption.slice(0, 300) } : {}),
     portions: match?.portions ?? [],

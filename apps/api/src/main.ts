@@ -7,7 +7,7 @@ import { MealAnalyzer } from './analysis/meal-analyzer';
 import type { FoodMatcher, MealLanguage, MealVision } from './analysis/ports';
 import { loadConfig, type Config } from './config';
 import { createApp } from './http/app';
-import { quotaAddress } from './http/quota-address';
+import { clientAddress, quotaAddress } from './http/quota-address';
 import { InMemoryDailyQuota } from './http/daily-quota';
 import { AnthropicFoodMatcher, AnthropicMealLanguage, AnthropicMealVision } from './providers/anthropic/anthropic-models';
 import { StructuredModel } from './providers/anthropic/structured-model';
@@ -63,11 +63,7 @@ const app = createApp({
     perIp: config.DAILY_REQUESTS_PER_IP,
   },
   clientIp: (context) =>
-    quotaAddress(
-      (config.TRUST_PROXY && context.req.header('x-forwarded-for')?.split(',')[0]?.trim()) ||
-        getConnInfo(context).remote.address ||
-        'unknown',
-    ),
+    quotaAddress(clientAddress(context.req.header('x-forwarded-for'), getConnInfo(context).remote.address, config.TRUST_PROXY)),
   logError,
   demo,
 });

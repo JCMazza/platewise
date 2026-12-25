@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
 import type { ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { Suspense, use, useEffect, useState, type ReactNode } from 'react';
@@ -6,8 +7,8 @@ import { AppNavigator } from '@/navigation/app-navigator';
 import { ServicesProvider, type AppServices } from '@/services/app-services';
 import { createAppServices } from '@/services/create-app-services';
 import { Button } from '@/ui/controls';
-import { Screen } from '@/ui/layout';
-import { AppText } from '@/ui/text';
+import { FONT_FILES } from '@/ui/fonts';
+import { EmptyState, Screen } from '@/ui/layout';
 
 export const unstable_settings = { anchor: '(tabs)' };
 
@@ -23,6 +24,9 @@ const queryClient = new QueryClient({
 
 export default function RootLayout() {
   const [services] = useState(createAppServices);
+  const [hasFonts, fontError] = useFonts(FONT_FILES);
+  // Without its fonts the app still works, in the system typeface. The splash screen covers the wait.
+  if (!hasFonts && !fontError) return null;
   return (
     <QueryClientProvider client={queryClient}>
       <Suspense fallback={null}>
@@ -53,8 +57,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <Screen insetTop footer={<Button label="Try again" onPress={() => void retry()} />}>
       <HideSplash />
-      <AppText variant="title">Something went wrong</AppText>
-      <AppText color="textMuted">Your diary is still on this phone. {error.message}</AppText>
+      <EmptyState icon="warning" title="Something went wrong" text={`Your diary is still on this phone. ${error.message}`} />
     </Screen>
   );
 }

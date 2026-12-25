@@ -39,6 +39,30 @@ describe('SqliteMealRepository', () => {
     expect((await meals.recent(10, 'OAT')).map(({ id }) => id)).toEqual(['2']);
   });
 
+  it('lists as many recent titles as asked for, each as it was the last time', async () => {
+    const { meals } = await setUp();
+    // Saved in another order than they were eaten in.
+    await meals.save(meal('2', { title: 'Oats', slot: 'snack', day: '2026-12-21', createdAt: '2026-12-21T08:00:00.000Z', photo: '2.jpg' }));
+    await meals.save(meal('1', { title: 'Oats', slot: 'breakfast', day: '2026-12-20', createdAt: '2026-12-20T08:00:00.000Z', photo: '1.jpg' }));
+    await meals.save(meal('4', { title: 'Rye', createdAt: '2026-12-19T08:00:00.000Z' }));
+    await meals.save(meal('3', { title: 'Soup', createdAt: '2026-12-22T08:00:00.000Z' }));
+    expect(await meals.recent(2)).toEqual([
+      meal('3', { title: 'Soup', createdAt: '2026-12-22T08:00:00.000Z' }),
+      meal('2', { title: 'Oats', slot: 'snack', day: '2026-12-21', createdAt: '2026-12-21T08:00:00.000Z', photo: '2.jpg' }),
+    ]);
+  });
+
+  it('goes through the diary once for the recent titles, however long it is', async () => {
+    const { database, meals } = await setUp();
+    const all = jest.spyOn(database, 'all');
+    await meals.recent(5, 'oats');
+    const [sql, params] = all.mock.lastCall!;
+    const steps = (await database.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, params)).map(({ detail }) => detail);
+    expect(steps.filter((step) => step.startsWith('SCAN meals'))).toHaveLength(1);
+    // Such a subquery runs anew for every meal.
+    expect(steps.filter((step) => step.includes('CORRELATED'))).toEqual([]);
+  });
+
   it('skips an unreadable row instead of losing the diary', async () => {
     const { database, meals } = await setUp();
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -48,6 +72,15 @@ describe('SqliteMealRepository', () => {
     expect((await meals.all()).map(({ id }) => id)).toEqual(['good']);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
+  });
+
+  it('deletes one meal and leaves the others, then all of them', async () => {
+    const { meals } = await setUp();
+    for (const id of ['a', 'b', 'c']) await meals.save(meal(id));
+    await meals.delete('b');
+    expect((await meals.all()).map(({ id }) => id)).toEqual(['a', 'c']);
+    await meals.deleteAll();
+    expect(await meals.all()).toEqual([]);
   });
 });
 

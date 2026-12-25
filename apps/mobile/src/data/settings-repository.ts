@@ -18,6 +18,7 @@ export type Settings = z.infer<typeof settingsSchema>;
 export interface SettingsRepository {
   load(): Promise<Settings>;
   save(settings: Settings): Promise<void>;
+  /** Back to the defaults. What was stored is not yet gone from the files of the database: see `deleting.ts`. */
   reset(): Promise<void>;
 }
 

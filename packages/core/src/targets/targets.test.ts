@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { kcalFromMacros } from '../nutrition/nutrients';
-import { bodyProfileSchema, manualTarget, suggestTarget, type BodyProfile } from './targets';
+import { bodyProfileSchema, manualTarget, MAXIMUM_KCAL, minimumKcal, suggestTarget, type BodyProfile } from './targets';
 
 const profile: BodyProfile = { age: 35, sex: 'male', heightCm: 180, weightKg: 80, activity: 'light', goal: 'maintain' };
 
@@ -50,5 +50,32 @@ describe('manualTarget', () => {
     expect(manualTarget(1300)).toBeUndefined();
     expect(manualTarget(Number.NaN)).toBeUndefined();
     expect(manualTarget(1300, 'female')?.kcal).toBe(1300);
+    expect(manualTarget(MAXIMUM_KCAL)?.kcal).toBe(MAXIMUM_KCAL);
+    expect(manualTarget(MAXIMUM_KCAL + 1)).toBeUndefined();
+  });
+
+  it('takes the number that is set, also for a sex it was not allowed for', () => {
+    const current = manualTarget(1250, 'female');
+    expect(current?.kcal).toBe(1250);
+    for (const sex of ['male', 'unspecified'] as const) {
+      expect(minimumKcal(sex, current)).toBe(1250);
+      expect(manualTarget(1250, sex, current)?.kcal).toBe(1250);
+      expect(manualTarget(1249, sex, current)).toBeUndefined();
+    }
+  });
+
+  it('stays at the lower limit while the sex is not known, when only that one allows the number that is set', () => {
+    const current = manualTarget(1250, 'female');
+    expect(minimumKcal(undefined, current)).toBe(1200);
+    expect(manualTarget(1200, undefined, current)?.kcal).toBe(1200);
+    expect(manualTarget(1199, undefined, current)).toBeUndefined();
+  });
+
+  it('does not ask for more because of a target that is set', () => {
+    const current = manualTarget(2000);
+    expect(minimumKcal('female', current)).toBe(1200);
+    expect(minimumKcal('male', current)).toBe(1500);
+    expect(minimumKcal(undefined, current)).toBe(1500);
+    expect(minimumKcal(undefined, null)).toBe(1500);
   });
 });

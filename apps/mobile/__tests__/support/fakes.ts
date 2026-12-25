@@ -3,8 +3,8 @@ import type { FoodItem, MealDraft } from '@platewise/core';
 import { usdaCatalog } from '@platewise/core/catalog/usda';
 import { SqliteMealRepository, type DiaryMeal } from '@/data/meal-repository';
 import { SqliteSettingsRepository } from '@/data/settings-repository';
-import { migrate, type SqlDatabase } from '@/data/sql-database';
-import { createDraftStore } from '@/features/draft/draft-store';
+import { eraseDeleted, migrate, type SqlDatabase } from '@/data/sql-database';
+import { openDraftStore } from '@/features/draft/unsaved-meal';
 import type { AppServices } from '@/services/app-services';
 import type { MealApi } from '@/services/meal-api';
 import type { CapturedMedia, MediaService } from '@/services/media';
@@ -62,16 +62,47 @@ export function fakeMedia(): jest.Mocked<MediaService> {
   };
 }
 
-export async function testServices(options: { now?: () => Date } = {}) {
-  const database = await testDatabase();
+/** A promise that a test settles when it wants to, for an answer that is still on its way. */
+export function deferred<Value>() {
+  let resolve!: (value: Value) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<Value>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
+/** Ids count on per database, so an app that is opened again on the same data never hands one out twice. */
+const idCounts = new WeakMap<SqlDatabase, number>();
+
+/**
+ * Everything the app depends on. Give `database` to open the app again on the data of an earlier
+ * one: the diary, the settings and an unsaved meal are kept, and everything that only lived in memory is new.
+ */
+export async function testServices(options: { now?: () => Date; database?: SqlDatabase } = {}) {
+  const database = options.database ?? (await testDatabase());
   const meals = new SqliteMealRepository(database);
   const settings = new SqliteSettingsRepository(database);
   const media = fakeMedia();
   const api: jest.Mocked<MealApi> = { scan: jest.fn(), describe: jest.fn(), revise: jest.fn() };
   const barcodes: jest.Mocked<BarcodeLookup> = { find: jest.fn() };
-  let count = 0;
-  const newId = () => `id-${(count += 1)}`;
-  const draft = createDraftStore({ api, barcodes, media, meals, newId, now: options.now ?? (() => new Date()) });
-  const services: AppServices = { meals, settings, media, catalog: usdaCatalog(), draft, exportDiary: jest.fn(async () => undefined), newId };
-  return { services, api, barcodes, media, meals, settings, draft };
+  const newId = () => {
+    const count = (idCounts.get(database) ?? 0) + 1;
+    idCounts.set(database, count);
+    return `id-${count}`;
+  };
+  const draft = await openDraftStore(database, { api, barcodes, media, meals, newId, now: options.now ?? (() => new Date()) });
+  const exportDiary = jest.fn(async (): Promise<void> => undefined);
+  const services: AppServices = {
+    meals,
+    settings,
+    eraseDeleted: () => eraseDeleted(database),
+    media,
+    catalog: usdaCatalog(),
+    draft,
+    exportDiary,
+    newId,
+  };
+  return { services, api, barcodes, media, meals, settings, draft, database, exportDiary };
 }

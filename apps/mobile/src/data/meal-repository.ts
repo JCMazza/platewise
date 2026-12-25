@@ -10,6 +10,7 @@ export interface MealRepository {
   /** The latest meals with different titles, for logging something again. */
   recent(limit: number, search?: string): Promise<DiaryMeal[]>;
   save(meal: DiaryMeal): Promise<void>;
+  /** Takes a meal out of the diary, but not yet out of the files of the database: see `deleting.ts`. The same goes for `deleteAll`. */
   delete(id: string): Promise<void>;
   all(): Promise<DiaryMeal[]>;
   deleteAll(): Promise<void>;
@@ -42,15 +43,19 @@ export class SqliteMealRepository implements MealRepository {
   async recent(limit: number, search = ''): Promise<DiaryMeal[]> {
     const pattern = `%${search.trim().replace(/[\\%_]/g, '\\$&')}%`;
     return toMeals(
+      // Goes through the diary once, however long it is, and does not carry the foods along while it sorts. With `max` SQLite
+      // takes the id from the row that has the latest date.
       await this.database.all<MealRow>(
-        `SELECT * FROM meals AS meal
-         WHERE title LIKE ? ESCAPE '\\'
-           AND NOT EXISTS (
-             SELECT 1 FROM meals AS newer
-             WHERE lower(newer.title) = lower(meal.title)
-               AND (newer.created_at, newer.id) > (meal.created_at, meal.id)
+        `SELECT * FROM meals
+         WHERE id IN (
+           SELECT id FROM (
+             SELECT id, max(created_at) AS latest FROM meals
+             WHERE title LIKE ? ESCAPE '\\'
+             GROUP BY lower(title)
+             ORDER BY latest DESC LIMIT ?
            )
-         ORDER BY created_at DESC LIMIT ?`,
+         )
+         ORDER BY created_at DESC`,
         [pattern, limit],
       ),
     );

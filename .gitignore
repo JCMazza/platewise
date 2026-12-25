@@ -12,3 +12,6 @@ apps/mobile/ios/
 apps/mobile/expo-env.d.ts
 # Raw USDA pages; `tools/catalog/fetch.mjs` downloads them again
 tools/catalog/raw/
+
+# Screenshots taken by the device tests
+e2e/artifacts/

@@ -13,6 +13,8 @@
     "typecheck": "pnpm -r --parallel typecheck",
     "test": "pnpm -r --parallel test",
     "lint": "pnpm -r --parallel lint",
-    "check": "pnpm typecheck && pnpm lint && pnpm test"
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "e2e": "pnpm --filter @platewise/e2e test",
+    "e2e:device": "pnpm --filter @platewise/e2e device"
   }
 }

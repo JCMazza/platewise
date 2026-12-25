@@ -1,68 +1,33 @@
 import { toDay } from '@platewise/core';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { renderRouter } from 'expo-router/testing-library';
-import { Suspense } from 'react';
-import type { DiaryMeal } from '@/data/meal-repository';
-import { DEFAULT_SETTINGS, type Settings } from '@/data/settings-repository';
-import { AppNavigator } from '@/navigation/app-navigator';
-import { ServicesProvider } from '@/services/app-services';
-import { analysis, food, meal, testServices } from './support/fakes';
+import { screen } from '@testing-library/react-native';
+import { analysis, food, meal } from './support/fakes';
+import { ADULT, CONSENTED, openApp, press, reopenApp, type, waitUntilGone } from './support/open-app';
 
-jest.mock('expo-router/native-tabs', () => {
-  // The native tab bar does not exist in Jest. Its screens do.
-  const { Slot } = jest.requireActual('expo-router');
-  const Nothing = () => null;
-  const Trigger = Object.assign(Nothing, { Label: Nothing, Icon: Nothing });
-  return { NativeTabs: Object.assign(() => <Slot />, { Trigger }) };
-});
+// The whole app in short: one test for each thing it promises. The journeys behind them have files
+// of their own, named after what the user is doing (first-run, log-with-ai, check-meal and so on).
 
-const ADULT: Partial<Settings> = { ageGate: 'adult' };
-const CONSENTED: Partial<Settings> = { ...ADULT, aiConsent: { version: 1, at: '2026-12-23T00:00:00.000Z' } };
-
-async function openApp(settings: Partial<Settings> = CONSENTED, initialUrl = '/', diary: DiaryMeal[] = []) {
-  const fixture = await testServices();
-  for (const entry of diary) await fixture.meals.save(entry);
-  await fixture.settings.save({ ...DEFAULT_SETTINGS, ...settings });
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false, gcTime: Infinity } } });
-  await client.prefetchQuery({ queryKey: ['settings'], queryFn: () => fixture.settings.load() });
-  const Root = () => (
-    <QueryClientProvider client={client}>
-      <ServicesProvider services={fixture.services}>
-        <Suspense fallback={null}>
-          <AppNavigator />
-        </Suspense>
-      </ServicesProvider>
-    </QueryClientProvider>
-  );
-  await renderRouter({ appDir: 'src/app', overrides: { _layout: Root } }, { initialUrl });
-  return fixture;
-}
-
-// Rendering the whole app takes a while on a busy machine.
-jest.setTimeout(20_000);
-
-const press = async (name: string | RegExp) => {
-  const [first] = await screen.findAllByRole('button', { name });
-  await fireEvent.press(first!);
-};
+const TODAY = toDay(new Date());
 
 describe('first start', () => {
   it('asks for the age and then opens the diary', async () => {
     const { settings } = await openApp({});
-    await fireEvent.changeText(await screen.findByLabelText('How old are you?'), '34');
+    await type('How old are you?', '34');
     await press('Continue');
     expect(await screen.findByText('Nothing logged yet')).toBeOnTheScreen();
     expect(await settings.load()).toMatchObject({ ageGate: 'adult' });
   });
 
   it('does not let minors in, also not later', async () => {
-    const { settings } = await openApp({});
-    await fireEvent.changeText(await screen.findByLabelText('How old are you?'), '17');
+    const first = await openApp({});
+    await type('How old are you?', '17');
     await press('Continue');
     expect(await screen.findByText('Platewise is made for adults')).toBeOnTheScreen();
-    expect(await settings.load()).toMatchObject({ ageGate: 'minor' });
-    expect(screen.queryByText('Continue')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(await first.settings.load()).toMatchObject({ ageGate: 'minor' });
+
+    await reopenApp(first);
+    expect(await screen.findByText('Platewise is made for adults')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('How old are you?')).toBeNull();
   });
 });
 
@@ -72,12 +37,14 @@ describe('logging', () => {
     api.describe.mockResolvedValue(analysis([food('rice', 'Rice', 130)]));
     await press('Log food');
     await press(/^Describe it/);
-    await fireEvent.changeText(await screen.findByLabelText('What did you have?'), 'some rice');
+    await type('What did you have?', 'some rice');
     await press('Continue');
     await press(/^Rice, about 100 g/);
     await press('10 grams more');
     await press('Add to diary');
-    expect(await screen.findByText('Curry')).toBeOnTheScreen();
+    await waitUntilGone('Add to diary');
+    expect(await screen.findByRole('button', { name: 'Curry, 143 kcal · 1 item' })).toBeOnTheScreen();
+    expect(api.describe).toHaveBeenCalledWith('some rice');
     expect(await meals.all()).toMatchObject([{ title: 'Curry', items: [{ name: 'Rice', grams: { low: 110, likely: 110, high: 110 } }] }]);
   });
 
@@ -102,40 +69,48 @@ describe('logging', () => {
   });
 
   it('finds a food offline', async () => {
-    const { meals } = await openApp(ADULT);
+    const { api, meals } = await openApp(ADULT);
     await press('Log food');
     await press(/^Search foods/);
-    await fireEvent.changeText(await screen.findByLabelText('Search foods'), 'banana');
+    await type('Search foods', 'banana');
     await press(/^Banana/);
     await press('Add to diary');
-    await waitFor(async () => expect(await meals.all()).toMatchObject([{ origin: 'search', items: [{ source: { kind: 'usda' } }] }]));
+    // Saved means: the check screen is gone and the diary shows the meal. Only then is the database read.
+    await waitUntilGone('Add to diary');
+    expect(await screen.findByRole('button', { name: /^Banana.* · 1 item$/ })).toBeOnTheScreen();
+    expect(await meals.all()).toMatchObject([{ origin: 'search', items: [{ source: { kind: 'usda' } }] }]);
+    expect(api.describe).not.toHaveBeenCalled();
+    expect(api.scan).not.toHaveBeenCalled();
   });
 
   it('keeps typed values exactly', async () => {
     const { meals } = await openApp(ADULT);
     await press('Log food');
     await press(/^Enter it yourself/);
-    await fireEvent.changeText(await screen.findByLabelText('Name'), 'Grandma’s pie');
-    await fireEvent.changeText(screen.getByLabelText('Calories (kcal)'), '412');
+    await type('Name', 'Grandma’s pie');
+    await type('Calories (kcal)', '412');
     await press('Add');
     await press('Add to diary');
-    await waitFor(async () => expect(await meals.all()).toMatchObject([{ items: [{ name: 'Grandma’s pie', per100g: { kcal: 412 } }] }]));
+    await waitUntilGone('Add to diary');
+    expect(await screen.findByRole('button', { name: 'Grandma’s pie, 412 kcal · 1 item' })).toBeOnTheScreen();
+    expect(await meals.all()).toMatchObject([{ items: [{ name: 'Grandma’s pie', per100g: { kcal: 412 } }] }]);
   });
 
   it('shows a failure with ways to go on', async () => {
     const { api } = await openApp(CONSENTED, '/describe');
     api.describe.mockRejectedValue(new Error('boom'));
-    await fireEvent.changeText(await screen.findByLabelText('What did you have?'), 'rice');
+    await type('What did you have?', 'rice');
     await press('Continue');
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Add food yourself' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Search foods' })).toBeOnTheScreen();
+    expect(screen.getByText('Something went wrong. Please try again.')).toBeOnTheScreen();
   });
 });
 
 describe('hidden numbers', () => {
   it.each(['/', '/trends', '/settings'])('shows no calories on %s', async (route) => {
     const target = { kcal: 2000, protein: 100, carbs: 250, fat: 67, fiber: 28, origin: 'manual' } as const;
-    await openApp({ ...ADULT, hideNumbers: true, target }, route, [meal('x', { day: toDay(new Date()) })]);
+    await openApp({ ...ADULT, hideNumbers: true, target }, route, [meal('x', { day: TODAY })]);
     expect(await screen.findByText(/Meal x|You logged on 1 of 7 days|Hide numbers/)).toBeOnTheScreen();
     expect(screen.queryByText(/kcal/)).toBeNull();
   });

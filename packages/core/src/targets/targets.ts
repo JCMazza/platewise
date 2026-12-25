@@ -48,8 +48,12 @@ export function bodyMassIndex({ heightCm, weightKg }: Pick<BodyProfile, 'heightC
   return weightKg / (heightCm / 100) ** 2;
 }
 
-export function minimumKcal(sex: BodyProfile['sex']): number {
-  return KCAL_FLOOR[sex];
+/** The lowest target the app takes. The one that is set already, `current`, is never too low. */
+export function minimumKcal(sex?: BodyProfile['sex'], current?: Target | null): number {
+  const kcal = current?.kcal ?? Infinity;
+  // A typed target is stored without the sex it was allowed for. While none is known, one below the higher bound tells that the lower one applied.
+  const bound = KCAL_FLOOR[sex ?? (kcal < KCAL_FLOOR.unspecified ? 'female' : 'unspecified')];
+  return Math.min(bound, kcal);
 }
 
 export function suggestTarget(profile: BodyProfile): TargetSuggestion {
@@ -78,9 +82,12 @@ export function suggestTarget(profile: BodyProfile): TargetSuggestion {
   };
 }
 
-/** A target the user typed in. Returns `undefined` below the minimum instead of adjusting it silently. */
-export function manualTarget(kcal: number, sex: BodyProfile['sex'] = 'unspecified'): Target | undefined {
-  if (!Number.isFinite(kcal) || kcal < minimumKcal(sex) || kcal > 10_000) return undefined;
+/** The highest target the app takes. A number above it is a slip of the finger. */
+export const MAXIMUM_KCAL = 10_000;
+
+/** A target the user typed in. Returns `undefined` for one that is too low or too high instead of adjusting it silently. */
+export function manualTarget(kcal: number, sex?: BodyProfile['sex'], current?: Target | null): Target | undefined {
+  if (!Number.isFinite(kcal) || kcal < minimumKcal(sex, current) || kcal > MAXIMUM_KCAL) return undefined;
   return { ...splitMacros(Math.round(kcal), (kcal * 0.2) / 4), origin: 'manual' };
 }
 

@@ -1,53 +1,80 @@
-import { useState } from 'react';
+import type { Day } from '@platewise/core';
+import { useRouter, useScrollToTop } from 'expo-router';
+import { useRef, useState } from 'react';
+import { StyleSheet, type ScrollViewInstance } from 'react-native';
 import { useSettings, useTrend } from '@/data/queries';
+import { useDiaryDay } from '@/features/diary/diary-day';
 import { NutritionSummary } from '@/features/diary/nutrition-summary';
 import { useToday } from '@/features/diary/use-today';
-import { Choice } from '@/ui/controls';
-import { Card, Screen } from '@/ui/layout';
+import { Segmented } from '@/ui/controls';
+import { formatCount } from '@/ui/format';
+import { Card, EmptyState, IconTile, Row, Screen, ScreenTitle, Section } from '@/ui/layout';
 import { AppText } from '@/ui/text';
 import { BarChart } from './bar-chart';
 
 const RANGES = [
-  { value: '7', label: '7 days' },
-  { value: '30', label: '30 days' },
+  { value: '7', label: formatCount(7, 'day') },
+  { value: '30', label: formatCount(30, 'day') },
 ] as const;
 
 export function TrendsScreen() {
-  const { hideNumbers } = useSettings();
+  const router = useRouter();
+  const { target, hideNumbers } = useSettings();
+  const { stepTo } = useDiaryDay();
   const [range, setRange] = useState<(typeof RANGES)[number]['value']>('7');
   const today = useToday();
+  // Right after the period is switched this is still the trend of the other period, until the new one
+  // is read. So everything the screen says about it comes from the trend itself, its number of days too.
   const { data: trend } = useTrend(today, Number(range));
 
+  /** Shows a day of the chart in the diary. */
+  const openDay = (day: Day) => {
+    stepTo(day);
+    router.navigate('/');
+  };
+
+  const scroll = useRef<ScrollViewInstance>(null);
+  useScrollToTop(scroll);
+
   return (
-    <Screen inTabs>
-      <AppText variant="title">Trends</AppText>
-      <Choice label="Period" options={RANGES} value={range} onChange={setRange} />
-      {trend ? (
-        trend.average ? (
-          <>
-            {hideNumbers ? null : (
-              <Card>
-                <AppText variant="heading">Calories per day</AppText>
-                <BarChart key={range} days={trend.days} today={today} />
-              </Card>
-            )}
+    <Screen inTabs scrollRef={scroll}>
+      <ScreenTitle title="Trends" />
+      <Segmented label="Period" options={RANGES} value={range} onChange={setRange} />
+      {!trend ? null : !trend.average ? (
+        <EmptyState icon="trends" title="Nothing to show yet" text="Your averages appear here once you have logged a meal in this period." />
+      ) : hideNumbers ? (
+        // Without numbers there is no chart and no average: what is left to say is how often the diary was used.
+        <Section title="Your diary">
+          <Card>
+            <Row>
+              <IconTile icon="calendar" />
+              <AppText balanced style={styles.grow}>
+                {`You logged on ${trend.loggedDays} of ${formatCount(trend.days.length, 'day')}.`}
+              </AppText>
+            </Row>
+          </Card>
+        </Section>
+      ) : (
+        <>
+          <Section title="Calories per day">
             <Card>
-              <AppText variant="heading">{hideNumbers ? 'Your diary' : 'Daily average'}</AppText>
-              <NutritionSummary total={trend.average} />
-              <AppText variant="small" color="textMuted">
-                {hideNumbers
-                  ? `You logged on ${trend.loggedDays} of ${range} days.`
-                  : `Based on ${trend.loggedDays} of ${range} days with entries. Empty days are left out.`}
+              <BarChart key={range} days={trend.days} today={today} onOpenDay={openDay} />
+            </Card>
+          </Section>
+          <Section title="Daily average">
+            <Card>
+              <NutritionSummary total={trend.average} target={target} />
+              <AppText variant="small" color="textMuted" balanced>
+                {`Based on ${trend.loggedDays} of ${formatCount(trend.days.length, 'day')}. Empty days are left out.`}
               </AppText>
             </Card>
-          </>
-        ) : (
-          <Card>
-            <AppText variant="heading">Nothing to show yet</AppText>
-            <AppText color="textMuted">Your averages appear here once you have logged a meal in this period.</AppText>
-          </Card>
-        )
-      ) : null}
+          </Section>
+        </>
+      )}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  grow: { flex: 1 },
+});

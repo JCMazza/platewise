@@ -1,0 +1,54 @@
+name: CI
+
+# Every push to a branch, whatever the branch is called, and every pull request, which is how a
+# fork gets checked. A branch with a pull request in this repository is therefore checked twice.
+# When that starts to cost, limit `push` to the default branch. Tags are left out: what they
+# point at has been checked already.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+# Nothing here does more than read the code.
+permissions:
+  contents: read
+
+# A newer commit on the same branch or pull request makes the run for the older one pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Types, lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Takes the version from "packageManager" in package.json.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check types
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      # The unit and integration tests of every package, and the end-to-end tests of the API.
+      # The API runs in demo mode for those, so there is no key to configure and none is used.
+      - name: Test
+        run: pnpm test

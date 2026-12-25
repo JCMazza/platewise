@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 const limit = (fallback: number) => z.coerce.number().int().positive().default(fallback);
+/** The name invites a yes or no, so that is understood as well: one proxy or none. */
+const proxies = z.union([z.stringbool().transform(Number), z.coerce.number().int().nonnegative()]).default(0);
 
 const configSchema = z.object({
   ANTHROPIC_API_KEY: z.string().trim().optional(),
@@ -11,7 +13,7 @@ const configSchema = z.object({
   DAILY_SCANS_PER_DEVICE: limit(30),
   DAILY_TEXT_REQUESTS_PER_DEVICE: limit(150),
   DAILY_REQUESTS_PER_IP: limit(600),
-  TRUST_PROXY: z.stringbool().default(false),
+  TRUST_PROXY: proxies,
 });
 
 export type Config = z.infer<typeof configSchema>;

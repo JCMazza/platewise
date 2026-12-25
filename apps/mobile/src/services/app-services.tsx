@@ -10,6 +10,8 @@ import type { MediaService } from './media';
 export interface AppServices {
   meals: MealRepository;
   settings: SettingsRepository;
+  /** Takes what was deleted out of the files of the database as well. Every delete ends with it: see `deleting.ts`. */
+  eraseDeleted: () => Promise<void>;
   media: MediaService;
   catalog: FoodCatalog;
   draft: DraftStore;

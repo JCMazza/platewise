@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, daysEnding, toDay } from './day';
-import { itemKcal, scaleItem, withGrams, type FoodItem } from './food-item';
-import { describeItems, slotForHour } from './meal';
+import { addDays, daysBetween, daysEnding, pageEnding, toDay } from './day';
+import { exactly } from '../nutrition/estimate';
+import { itemKcal, itemNutrients, scaleItem, totalNutrients, withGrams, withKnownWeight, withUnknownWeight, type FoodItem } from './food-item';
+import { describeItems, mealsTotal, slotForHour, type Meal } from './meal';
 
 const item: FoodItem = {
   id: '1',
@@ -28,6 +29,48 @@ describe('food items', () => {
   });
 });
 
+describe('the total of a meal and of a day', () => {
+  /** 145.5 kcal, which a list shows as 146. */
+  const bun: FoodItem = { ...item, name: 'Bun', grams: exactly(50), per100g: { kcal: 291, protein: 9.3, carbs: 50, fat: 5, fiber: 2 } };
+  const meal: Meal = { id: 'm', day: '2026-12-24', slot: 'snack', title: 'Buns', origin: 'search', items: [bun, bun], createdAt: '2026-12-24T15:00:00.000Z' };
+
+  it('is what the foods come to that are listed below it', () => {
+    expect(totalNutrients([bun]).kcal).toBe(146);
+    expect(totalNutrients(meal.items).kcal).toBe(292);
+    expect(mealsTotal([meal, meal]).kcal).toBe(584);
+  });
+
+  it('loses nothing of the macros, which are not listed for each food', () => {
+    expect(totalNutrients(meal.items)).toEqual({ kcal: 292, protein: 9.3, carbs: 50, fat: 5, fiber: 2 });
+  });
+
+  it('is nothing without foods', () => {
+    expect(totalNutrients([])).toEqual({ kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 });
+  });
+});
+
+describe('a food entered without its weight', () => {
+  /** Half a portion of something with 412 kcal. */
+  const pie: FoodItem = { ...item, name: 'Pie', grams: exactly(50), per100g: { kcal: 412, protein: 6, carbs: 50, fat: 21, fiber: 2 }, weightUnknown: true };
+
+  it('adds up to the same with every weight on the way to the right one', () => {
+    let weighed = pie;
+    for (const grams of [1, 18, 180]) {
+      weighed = withKnownWeight(weighed, grams);
+      expect(weighed.grams).toEqual(exactly(grams));
+      expect(weighed).not.toHaveProperty('weightUnknown');
+      expect(itemNutrients(weighed).kcal).toBeCloseTo(206, 9);
+      expect(itemNutrients(weighed).fat).toBeCloseTo(10.5, 9);
+    }
+  });
+
+  it('counts as one portion again when the weight is taken back', () => {
+    const portion = withUnknownWeight(withKnownWeight(pie, 18));
+    expect(portion).toMatchObject({ weightUnknown: true, grams: exactly(100) });
+    expect(itemNutrients(portion).kcal).toBeCloseTo(206, 9);
+  });
+});
+
 describe('days', () => {
   it('uses the local calendar date late in the evening', () => {
     expect(toDay(new Date(2026, 11, 31, 23, 59))).toBe('2026-12-31');
@@ -37,6 +80,26 @@ describe('days', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2026-03-29', 1)).toBe('2026-03-30');
     expect(daysEnding('2026-03-01', 3)).toEqual(['2026-02-27', '2026-02-28', '2026-03-01']);
+  });
+
+  it('counts whole days, also across a clock change and a year', () => {
+    expect(daysBetween('2026-12-24', '2026-12-24')).toBe(0);
+    expect(daysBetween('2026-03-28', '2026-03-30')).toBe(2);
+    expect(daysBetween('2026-12-30', '2027-01-02')).toBe(3);
+    expect(daysBetween('2026-12-24', '2026-12-20')).toBe(-4);
+  });
+
+  it('keeps a week of days on one page until the page is left', () => {
+    const today = '2026-12-24';
+    expect(pageEnding(today, today, 7)).toBe(today);
+    expect(pageEnding('2026-12-18', today, 7)).toBe(today);
+    expect(pageEnding('2026-12-17', today, 7)).toBe('2026-12-17');
+    expect(pageEnding('2026-12-11', today, 7)).toBe('2026-12-17');
+    expect(pageEnding('2026-12-10', today, 7)).toBe('2026-12-10');
+  });
+
+  it('never pages into the future', () => {
+    expect(pageEnding('2026-12-25', '2026-12-24', 7)).toBe('2026-12-24');
   });
 });
 

@@ -6,7 +6,11 @@ export interface QuotaDecision {
 }
 
 export interface Quota {
-  take(key: string, limit: number): QuotaDecision;
+  /**
+   * Counts one request under each of these keys, which come with their limits. It counts under none of them when one has
+   * reached its limit: a request that is refused must not use up what somebody else still has.
+   */
+  take(limits: Readonly<Record<string, number>>): QuotaDecision;
 }
 
 /**
@@ -19,16 +23,18 @@ export class InMemoryDailyQuota implements Quota {
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  take(key: string, limit: number): QuotaDecision {
+  take(limits: Readonly<Record<string, number>>): QuotaDecision {
     const now = this.now();
     const day = Math.floor(now / DAY_MS);
     if (day !== this.day) {
       this.day = day;
       this.used.clear();
     }
-    const used = this.used.get(key) ?? 0;
-    if (used >= limit) return { allowed: false, retryAfterSeconds: Math.ceil(((day + 1) * DAY_MS - now) / 1000) };
-    this.used.set(key, used + 1);
+    const counts = Object.entries(limits).map(([key, limit]) => ({ key, limit, used: this.used.get(key) ?? 0 }));
+    if (counts.some(({ used, limit }) => used >= limit)) {
+      return { allowed: false, retryAfterSeconds: Math.ceil(((day + 1) * DAY_MS - now) / 1000) };
+    }
+    for (const { key, used } of counts) this.used.set(key, used + 1);
     return { allowed: true, retryAfterSeconds: 0 };
   }
 }

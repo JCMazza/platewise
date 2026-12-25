@@ -138,6 +138,31 @@ describe('revising a meal', () => {
     expect(draft.items[0]?.source.kind).toBe('usda');
   });
 
+  it('makes two foods of one that was split, each with an id and a name of its own and both with the same values', async () => {
+    const plain = { ...revisedItem, grams: { low: 120, likely: 120, high: 120 } };
+    const withSauce = { ...revisedItem, name: 'Rice with sauce', grams: { low: 80, likely: 80, high: 80 } };
+    const { analyzer, match } = setup({}, {}, { title: '', items: [plain, withSauce] });
+    const { items } = await analyzer.revise({ items: [current], instruction: '120 g was plain and 80 g had sauce' });
+    expect(items).toMatchObject([
+      { id: 'keep', name: 'My rice', grams: { likely: 120 }, per100g: current.per100g, source: current.source },
+      { id: 'new-1', name: 'Rice with sauce', grams: { likely: 80 }, per100g: current.per100g, source: current.source },
+    ]);
+    expect(match).not.toHaveBeenCalled();
+  });
+
+  it('gives a corrected weight the same upper limit as a new one', async () => {
+    const huge = { low: 50, likely: 50_000, high: 60_000 };
+    const items = [
+      { ...revisedItem, grams: huge },
+      { ...revisedItem, grams: huge, existingId: null, sameFood: false },
+    ];
+    const draft = await setup({}, {}, { title: '', items }).analyzer.revise({ items: [current], instruction: 'more' });
+    expect(draft.items.map(({ grams }) => grams)).toEqual([
+      { low: 50, likely: 5000, high: 5000 },
+      { low: 50, likely: 5000, high: 5000 },
+    ]);
+  });
+
   it('does not trust an id that is not in the meal', async () => {
     const { analyzer } = setup({}, {}, { title: '', items: [{ ...revisedItem, existingId: 'invented' }] });
     expect((await analyzer.revise({ items: [current], instruction: 'x' })).items[0]?.id).toBe('new-1');
