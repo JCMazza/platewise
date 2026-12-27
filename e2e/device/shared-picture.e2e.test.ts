@@ -11,9 +11,9 @@ const { appId, build } = readConfig();
 
 /** What the demo server sees in every picture, whatever is on it. */
 const ANSWER = {
-  total: '665 kcal, estimated range 570–780 kcal',
-  meal: 'Salmon, rice and broccoli, about 665 kcal · 3 items',
-  kcal: 665,
+  total: '684 kcal, estimated range 590–800 kcal',
+  meal: 'Salmon, rice and broccoli, about 684 kcal · 3 items',
+  kcal: 684,
 } as const;
 
 /** The row in the diary that leads back to a meal nobody has saved yet. */

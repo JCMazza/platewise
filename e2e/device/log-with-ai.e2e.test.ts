@@ -22,29 +22,29 @@ import {
  */
 const DESCRIBED = {
   text: 'chicken and rice',
-  total: '332 kcal, estimated range 260–450 kcal',
-  items: ['Chicken, about 100 g · 203 kcal (140–300 kcal)', 'Rice, about 100 g · 129 kcal (90–190 kcal)'],
+  total: '325 kcal, estimated range 250–440 kcal',
+  items: ['Chicken, about 100 g · 196 kcal (140–290 kcal)', 'Rice, about 100 g · 129 kcal (90–190 kcal)'],
 } as const;
 
 /** The same meal once somebody has said how much of each there was. What is known has no range any more. */
 const WEIGHED = {
   grams: ['150', '180'],
-  items: ['Chicken, 150 g · 305 kcal', 'Rice, 180 g · 232 kcal'],
-  meal: 'Chicken and rice, 537 kcal · 2 items',
-  kcal: 537,
+  items: ['Chicken, 150 g · 294 kcal', 'Rice, 180 g · 232 kcal'],
+  meal: 'Chicken and rice, 526 kcal · 2 items',
+  kcal: 526,
 } as const;
 
 const PHOTOGRAPHED = {
-  total: '665 kcal, estimated range 570–780 kcal',
+  total: '684 kcal, estimated range 590–800 kcal',
   items: [
     'Baked salmon fillet, about 150 g · 411 kcal (330–510 kcal)',
     'White rice, about 170 g · 219 kcal (170–280 kcal)',
-    'Broccoli, about 85 g · 35 kcal (20–50 kcal)',
+    'Broccoli, about 85 g · 54 kcal (40–70 kcal)',
   ],
   question: 'Was the rice cooked with butter or oil?',
   answers: ['No, plain', 'A little', 'Quite a bit'],
-  meal: 'Salmon, rice and broccoli, about 665 kcal · 3 items',
-  kcal: 665,
+  meal: 'Salmon, rice and broccoli, about 684 kcal · 3 items',
+  kcal: 684,
 } as const;
 
 const CAMERA_IS_OFF = 'Camera access is off';
