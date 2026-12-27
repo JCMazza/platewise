@@ -1,6 +1,6 @@
 # Platewise privacy notes
 
-Last updated: December 24, 2026
+Last updated: December 27, 2026
 
 In short:
 
@@ -33,13 +33,15 @@ Body details (age, height, weight, sex, activity and goal) are stored on your ph
 
 Pictures, videos and exports leave temporary copies in the app’s own storage. Your phone may clear them when it needs space, and “Delete all my data” clears them at once.
 
+If the file of your diary is ever damaged, you can start a new diary. The damaged file and the pictures of its meals then stay on your phone until you use “Delete all my data”.
+
 Nothing is synced. If you remove the app or lose your phone, the diary is gone unless a backup holds a copy.
 
 ## Backups
 
 On Android, backup of the app’s data is switched off, so your diary is not copied to your Google account.
 
-On an iPhone, your diary and its pictures, a meal you have not saved yet, your target, your settings and your body details can be part of your device backup, in iCloud or on a computer, if you use backups. Your iPhone’s settings decide that, not Platewise.
+On an iPhone, your diary and its pictures, a damaged diary that was kept, a meal you have not saved yet, your target, your settings and your body details can be part of your device backup, in iCloud or on a computer, if you use backups. Your iPhone’s settings decide that, not Platewise.
 
 ## AI analysis: what is sent
 

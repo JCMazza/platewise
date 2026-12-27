@@ -12,6 +12,8 @@ export interface AppServices {
   settings: SettingsRepository;
   /** Takes what was deleted out of the files of the database as well. Every delete ends with it: see `deleting.ts`. */
   eraseDeleted: () => Promise<void>;
+  /** Removes the damaged diaries that were kept when a new one was started: see `expo-database.ts`. */
+  deleteDamagedDiaries: () => void;
   media: MediaService;
   catalog: FoodCatalog;
   draft: DraftStore;

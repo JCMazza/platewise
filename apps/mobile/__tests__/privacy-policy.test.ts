@@ -83,10 +83,24 @@ describe('what the privacy notes promise', () => {
     expect(PRIVACY_SUMMARY).toContain('No account and no ads.');
   });
 
+  it('says that a damaged diary stays on the phone when a new one is started, and what removes it', () => {
+    // Its pictures are not in the new diary, so nothing else in the app shows that they are still there.
+    const stored = sectionText('What is stored on your phone');
+    expect(stored).toContain('The damaged file and the pictures of its meals then stay on your phone until you use “Delete all my data”.');
+  });
+
   it('names everything an iPhone backup takes along with the diary', () => {
     // The unsaved meal, the target, the settings and the body details are rows in the same database file as the meals.
+    // A damaged file that was kept is in the same storage of the app.
     const backup = paragraphs.find((paragraph) => paragraph.startsWith('On an iPhone'));
-    const parts = ['your diary and its pictures', 'a meal you have not saved yet', 'your target', 'your settings', 'your body details'];
+    const parts = [
+      'your diary and its pictures',
+      'a damaged diary that was kept',
+      'a meal you have not saved yet',
+      'your target',
+      'your settings',
+      'your body details',
+    ];
     for (const part of parts) expect(backup).toContain(part);
   });
 

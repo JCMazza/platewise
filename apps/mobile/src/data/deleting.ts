@@ -22,9 +22,12 @@ export async function deleteEverything({
   media,
   draft,
   eraseDeleted,
-}: Pick<AppServices, 'meals' | 'settings' | 'media' | 'draft' | 'eraseDeleted'>): Promise<void> {
-  // The pictures come first. On a phone that is full, they make the room the database needs to delete anything.
+  deleteDamagedDiaries,
+}: Pick<AppServices, 'meals' | 'settings' | 'media' | 'draft' | 'eraseDeleted' | 'deleteDamagedDiaries'>): Promise<void> {
+  // The pictures come first, and damaged diaries that were kept. On a phone that is full, they make the room the database
+  // needs to delete anything.
   media.deleteEverything();
+  deleteDamagedDiaries();
   // Then the meal that is not saved yet. An answer that comes for it later is dropped, and cannot bring anything back.
   draft.getState().startNew();
   await meals.deleteAll();

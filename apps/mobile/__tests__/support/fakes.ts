@@ -98,6 +98,7 @@ export async function testServices(options: { now?: () => Date; database?: SqlDa
     meals,
     settings,
     eraseDeleted: () => eraseDeleted(database),
+    deleteDamagedDiaries: jest.fn(),
     media,
     catalog: usdaCatalog(),
     draft,

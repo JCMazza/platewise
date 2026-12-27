@@ -121,7 +121,7 @@ What the app stores and what it sends is written down in [docs/privacy-policy.md
 
 ## Not built yet
 
-Accounts and sync, weight and water tracking, Apple Health and Health Connect, recipes, voice, reminders, subscriptions.
+Accounts and sync, weight and water tracking, Apple Health and Health Connect, recipes, voice, reminders, subscriptions, and repairing a damaged diary: the app keeps its file and starts a new one.
 
 ## Copyright
 

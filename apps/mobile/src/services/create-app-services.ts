@@ -1,7 +1,7 @@
 import { usdaCatalog } from '@platewise/core/catalog/usda';
 import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
-import { openAppDatabase } from '@/data/expo-database';
+import { deleteDamagedDiaries, openAppDatabase } from '@/data/expo-database';
 import { SqliteMealRepository } from '@/data/meal-repository';
 import { hasAiConsent, SqliteSettingsRepository } from '@/data/settings-repository';
 import { eraseDeleted } from '@/data/sql-database';
@@ -29,6 +29,7 @@ export async function createAppServices(): Promise<AppServices> {
     meals,
     settings,
     eraseDeleted: () => eraseDeleted(database),
+    deleteDamagedDiaries,
     media,
     catalog: usdaCatalog(),
     draft: await openDraftStore(database, {

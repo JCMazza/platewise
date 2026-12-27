@@ -1,5 +1,5 @@
 /** Shown as "Last updated", with the month first as in the diary. Change it whenever the text below changes. */
-export const PRIVACY_UPDATED = 'December 24, 2026';
+export const PRIVACY_UPDATED = 'December 27, 2026';
 
 /** Where the code can be read and questions can be asked. */
 export const PROJECT_URL = 'https://github.com/JCMazza/platewise';
@@ -54,6 +54,7 @@ export const PRIVACY_POLICY: readonly PrivacySection[] = [
       'The age you enter at the start is not stored. Platewise only remembers whether you are an adult.',
       'Body details (age, height, weight, sex, activity and goal) are stored on your phone only if you use a suggested target. Removing the target does not remove them. Deleting all your data does.',
       'Pictures, videos and exports leave temporary copies in the app’s own storage. Your phone may clear them when it needs space, and “Delete all my data” clears them at once.',
+      'If the file of your diary is ever damaged, you can start a new diary. The damaged file and the pictures of its meals then stay on your phone until you use “Delete all my data”.',
       'Nothing is synced. If you remove the app or lose your phone, the diary is gone unless a backup holds a copy.',
     ],
   },
@@ -61,7 +62,7 @@ export const PRIVACY_POLICY: readonly PrivacySection[] = [
     title: 'Backups',
     paragraphs: [
       'On Android, backup of the app’s data is switched off, so your diary is not copied to your Google account.',
-      'On an iPhone, your diary and its pictures, a meal you have not saved yet, your target, your settings and your body details can be part of your device backup, in iCloud or on a computer, if you use backups. Your iPhone’s settings decide that, not Platewise.',
+      'On an iPhone, your diary and its pictures, a damaged diary that was kept, a meal you have not saved yet, your target, your settings and your body details can be part of your device backup, in iCloud or on a computer, if you use backups. Your iPhone’s settings decide that, not Platewise.',
     ],
   },
   {
