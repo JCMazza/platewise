@@ -78,11 +78,13 @@ describe('with numbers hidden', () => {
     await openApp(HIDDEN, '/trends', DIARY);
     expect(await screen.findByText('You logged on 1 of 7 days.')).toBeOnTheScreen();
     expect(screen.queryByText('Calories per day')).toBeNull();
-    expect(screen.queryByText('Daily average')).toBeNull();
+    // Neither the title of the average nor the sentence that says when there will be one.
+    expect(screen.queryByText(/average/i)).toBeNull();
     expectNoCaloriesOrMacros();
 
     await fireEvent.press(screen.getByRole('radio', { name: '30 days' }));
     expect(await screen.findByText('You logged on 1 of 30 days.')).toBeOnTheScreen();
+    expect(screen.queryByText(/average/i)).toBeNull();
     expectNoCaloriesOrMacros();
   });
 

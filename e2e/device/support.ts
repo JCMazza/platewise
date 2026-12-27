@@ -40,6 +40,8 @@ export const WAYS = {
 export const AI_IS_OFF = 'AI is off until you allow it. You are asked first.';
 /** What the consent screen asks. */
 export const AI_QUESTION = 'Let AI look at your food?';
+/** What Trends says in place of the average while today is the only day with meals. */
+export const NO_AVERAGE_YET = 'Your average appears tomorrow. Today is not over yet, so it is not counted.';
 
 /** The rows of the Settings screen, by what a screen reader calls them. */
 export const SETTINGS = {

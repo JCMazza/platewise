@@ -10,10 +10,20 @@ export interface DayTotal {
 
 export interface Trend {
   days: DayTotal[];
+  /** How many of the days have entries, today included: this is about using the diary. */
   loggedDays: number;
+  /** How many of the days are over: all but today. */
+  fullDays: number;
+  /** How many of the full days have entries. The average is made of them. */
+  averagedDays: number;
+  /** `undefined` until a full day has entries. */
   average: Nutrients | undefined;
 }
 
+/**
+ * The `length` days up to `end`, which is taken for today. That day is on the list but not in the average: it is not over
+ * yet, so the average would read too low all day.
+ */
 export function buildTrend(meals: readonly Meal[], end: Day, length: number): Trend {
   const mealsByDay = new Map<Day, Meal[]>();
   for (const meal of meals) mealsByDay.set(meal.day, [...(mealsByDay.get(meal.day) ?? []), meal]);
@@ -21,8 +31,20 @@ export function buildTrend(meals: readonly Meal[], end: Day, length: number): Tr
     const logged = mealsByDay.get(day);
     return { day, total: logged ? mealsTotal(logged) : undefined };
   });
-  const totals = days.flatMap(({ total }) => (total ? [total] : []));
-  return { days, loggedDays: totals.length, average: averageOf(totals) };
+  const full = days.slice(0, -1);
+  const averaged = totalsOf(full);
+  return {
+    days,
+    loggedDays: totalsOf(days).length,
+    fullDays: full.length,
+    averagedDays: averaged.length,
+    average: averageOf(averaged),
+  };
+}
+
+/** Of the days with entries. The others have no total. */
+function totalsOf(days: readonly DayTotal[]): Nutrients[] {
+  return days.flatMap(({ total }) => (total ? [total] : []));
 }
 
 function averageOf(totals: readonly Nutrients[]): Nutrients | undefined {

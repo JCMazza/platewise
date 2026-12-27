@@ -6,6 +6,7 @@ import {
   BANANA,
   CHECK_YOUR_MEAL,
   EMPTY_DIARY,
+  NO_AVERAGE_YET,
   OAT_BAR,
   SAMPLE_RESULT,
   SAVE_MS,
@@ -97,7 +98,7 @@ describe('logging without AI', () => {
     await shot('diary-with-both');
 
     await device.tap('Trends');
-    await device.waitForAll([`Today: ${BANANA.kcal + OAT_BAR.kcal} kcal`, 'Based on 1 of 7 days. Empty days are left out.']);
+    await device.waitForAll([`Today: ${BANANA.kcal + OAT_BAR.kcal} kcal`, NO_AVERAGE_YET]);
   });
 
   it('did all of it without AI, which nobody was asked to allow', async () => {

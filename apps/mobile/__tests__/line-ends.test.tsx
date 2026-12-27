@@ -32,7 +32,7 @@ describe('a number and its unit', () => {
     { place: 'the search', url: '/search', open: () => type('Search foods', 'banana'), shown: /^1 banana \(126 g\) · 122 kcal$/ },
     { place: 'the hint of the search', url: '/search', diary: [], shown: /^Works offline/ },
     { place: 'the check screen', url: '/', open: () => press(/^Lunch, /), shown: /^Estimated range / },
-    { place: 'Trends', url: '/trends', settings: { target: TARGET }, shown: /^Based on 2 of 7 days/ },
+    { place: 'Trends', url: '/trends', settings: { target: TARGET }, shown: /^Based on 1 of 6 days/ },
     { place: 'Trends with numbers hidden', url: '/trends', settings: { hideNumbers: true }, shown: /^You logged on 2 of 7 days/ },
     { place: 'the settings', url: '/settings', settings: { target: TARGET }, shown: /^2,000 kcal$/ },
     { place: 'a target of one’s own', url: '/target', settings: { target: TARGET }, shown: /^This also sets protein 100 g, / },
@@ -52,7 +52,12 @@ describe('the last line of a short text', () => {
 
   it('is not a word on its own in the notes of Trends', async () => {
     await openApp(ADULT, '/trends', DIARY);
-    await expectBalanced('Based on 2 of 7 days. Empty days are left out.');
+    await expectBalanced('Based on 1 of 6 days. Today and empty days are left out.');
+  });
+
+  it('is not a word on its own where Trends says when the average comes', async () => {
+    await openApp(ADULT, '/trends', [LUNCH]);
+    await expectBalanced('Your average appears tomorrow. Today is not over yet, so it is not counted.');
   });
 
   it('is not a word on its own in what Trends says with numbers hidden', async () => {

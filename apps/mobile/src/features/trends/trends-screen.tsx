@@ -40,10 +40,10 @@ export function TrendsScreen() {
     <Screen inTabs scrollRef={scroll}>
       <ScreenTitle title="Trends" />
       <Segmented label="Period" options={RANGES} value={range} onChange={setRange} />
-      {!trend ? null : !trend.average ? (
-        <EmptyState icon="trends" title="Nothing to show yet" text="Your averages appear here once you have logged a meal in this period." />
+      {!trend ? null : trend.loggedDays === 0 ? (
+        <EmptyState icon="trends" title="Nothing to show yet" text="Your trends appear here once you have logged a meal in this period." />
       ) : hideNumbers ? (
-        // Without numbers there is no chart and no average: what is left to say is how often the diary was used.
+        // Without numbers there is no chart and no average: what is left to say is how often the diary was used, today included.
         <Section title="Your diary">
           <Card>
             <Row>
@@ -63,10 +63,19 @@ export function TrendsScreen() {
           </Section>
           <Section title="Daily average">
             <Card>
-              <NutritionSummary total={trend.average} target={target} />
-              <AppText variant="small" color="textMuted" balanced>
-                {`Based on ${trend.loggedDays} of ${formatCount(trend.days.length, 'day')}. Empty days are left out.`}
-              </AppText>
+              {trend.average ? (
+                <>
+                  <NutritionSummary total={trend.average} target={target} />
+                  <AppText variant="small" color="textMuted" balanced>
+                    {`Based on ${trend.averagedDays} of ${formatCount(trend.fullDays, 'day')}. Today and empty days are left out.`}
+                  </AppText>
+                </>
+              ) : (
+                // No full day has entries, so today is the one that does. Tomorrow it is a full day itself, and the average is there.
+                <AppText color="textMuted" balanced>
+                  Your average appears tomorrow. Today is not over yet, so it is not counted.
+                </AppText>
+              )}
             </Card>
           </Section>
         </>

@@ -1,23 +1,25 @@
 import { addDays, toDay } from '@platewise/core';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 import { food, meal } from './support/fakes';
 import { ADULT, choose, openApp, openTab, press, theNextDayBegins, type, waitUntilGone } from './support/open-app';
 
-// Trends: the calories of each day as a bar, the average of the days that have entries, and the
+// Trends: the calories of each day as a bar, the average of the full days that have entries, and the
 // way from a day of the chart to that day in the diary.
 // Days are named the way the app names them (Today, Yesterday), never by a date written here.
 
 const TODAY = toDay(new Date());
+const TODAY_ONLY = [meal('today', { day: TODAY })];
 const YESTERDAY_ONLY = [meal('yesterday', { day: addDays(TODAY, -1), items: [food('b', 'B', 250)] })];
 const TEN_DAYS_AGO_ONLY = [meal('earlier', { day: addDays(TODAY, -10), items: [food('c', 'C', 300)] })];
 /** 100 kcal today, 250 kcal yesterday and 300 kcal ten days ago. */
-const DIARY = [meal('today', { day: TODAY }), ...YESTERDAY_ONLY, ...TEN_DAYS_AGO_ONLY];
+const DIARY = [...TODAY_ONLY, ...YESTERDAY_ONLY, ...TEN_DAYS_AGO_ONLY];
 
 const TARGET = { kcal: 2000, protein: 100, carbs: 250, fat: 67, fiber: 28, origin: 'manual' } as const;
 
-const SEVEN_DAYS = 'Based on 2 of 7 days. Empty days are left out.';
-const THIRTY_DAYS = 'Based on 3 of 30 days. Empty days are left out.';
+const SEVEN_DAYS = 'Based on 1 of 6 days. Today and empty days are left out.';
+const THIRTY_DAYS = 'Based on 2 of 29 days. Today and empty days are left out.';
+const NO_AVERAGE_YET = 'Your average appears tomorrow. Today is not over yet, so it is not counted.';
 
 /** The bars of the chart. Each one is a button that says its day and what was logged on it. */
 const bars = () => screen.getAllByRole('button', { name: /, (\S+ kcal|nothing logged)$/ });
@@ -26,7 +28,7 @@ describe('without entries', () => {
   it('says that there is nothing to show yet', async () => {
     await openApp(ADULT, '/trends');
     expect(await screen.findByText('Nothing to show yet')).toBeOnTheScreen();
-    expect(screen.getByText('Your averages appear here once you have logged a meal in this period.')).toBeOnTheScreen();
+    expect(screen.getByText('Your trends appear here once you have logged a meal in this period.')).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: '7 days' })).toBeChecked();
     expect(screen.queryByText('Calories per day')).toBeNull();
   });
@@ -36,14 +38,56 @@ describe('without entries', () => {
     expect(await screen.findByText('Nothing to show yet')).toBeOnTheScreen();
 
     await choose('30 days');
-    expect(await screen.findByText('Based on 1 of 30 days. Empty days are left out.')).toBeOnTheScreen();
+    expect(await screen.findByText('Based on 1 of 29 days. Today and empty days are left out.')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: /, 300 kcal$/ })).toBeSelected();
     expect(screen.getByLabelText('300 kcal')).toBeOnTheScreen();
   });
 });
 
+describe('while today is the only day with entries', () => {
+  it('there is a chart, and in place of the average it says when that comes and why', async () => {
+    await openApp(ADULT, '/trends', TODAY_ONLY);
+    expect(await screen.findByText('Today: 100 kcal')).toBeOnTheScreen();
+    expect(bars()).toHaveLength(7);
+    expect(screen.getByText('Daily average')).toBeOnTheScreen();
+    expect(screen.getByText(NO_AVERAGE_YET)).toBeOnTheScreen();
+    expect(screen.queryByLabelText('100 kcal')).toBeNull();
+    expect(screen.queryByText(/^Based on /)).toBeNull();
+
+    await choose('30 days');
+    await waitFor(() => expect(bars()).toHaveLength(30));
+    expect(screen.getByText('Today: 100 kcal')).toBeOnTheScreen();
+    expect(screen.getByText(NO_AVERAGE_YET)).toBeOnTheScreen();
+    expect(screen.queryByText(/^Based on /)).toBeNull();
+  });
+
+  it('the average is there the day after, as it says', async () => {
+    await openApp(ADULT, '/trends', TODAY_ONLY);
+    expect(await screen.findByText(NO_AVERAGE_YET)).toBeOnTheScreen();
+
+    await theNextDayBegins();
+    expect(await screen.findByText('Based on 1 of 6 days. Today and empty days are left out.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('100 kcal')).toBeOnTheScreen();
+    expect(screen.queryByText(NO_AVERAGE_YET)).toBeNull();
+
+    await choose('30 days');
+    expect(await screen.findByText('Based on 1 of 29 days. Today and empty days are left out.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('100 kcal')).toBeOnTheScreen();
+  });
+
+  it('a longer period with older entries has an average already', async () => {
+    await openApp(ADULT, '/trends', [...TODAY_ONLY, ...TEN_DAYS_AGO_ONLY]);
+    expect(await screen.findByText(NO_AVERAGE_YET)).toBeOnTheScreen();
+
+    await choose('30 days');
+    expect(await screen.findByText('Based on 1 of 29 days. Today and empty days are left out.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('300 kcal')).toBeOnTheScreen();
+    expect(screen.queryByText(NO_AVERAGE_YET)).toBeNull();
+  });
+});
+
 describe('the last seven days', () => {
-  it('show a bar for each day and the average of the days with entries', async () => {
+  it('show a bar for each day and the average of the full days with entries', async () => {
     await openApp(ADULT, '/trends', DIARY);
     expect(await screen.findByText('Calories per day')).toBeOnTheScreen();
     expect(bars()).toHaveLength(7);
@@ -51,15 +95,15 @@ describe('the last seven days', () => {
     expect(screen.getByRole('button', { name: 'Yesterday, 250 kcal' })).toBeOnTheScreen();
     expect(screen.getAllByRole('button', { name: /, nothing logged$/ })).toHaveLength(5);
 
-    // (100 + 250) / 2: a day without entries is missing, not a day of 0 kcal.
+    // Yesterday alone: today is not over, and a day without entries is missing, not a day of 0 kcal.
     expect(screen.getByText('Daily average')).toBeOnTheScreen();
-    expect(screen.getByLabelText('175 kcal')).toBeOnTheScreen();
+    expect(screen.getByLabelText('250 kcal')).toBeOnTheScreen();
     expect(screen.getByText(SEVEN_DAYS)).toBeOnTheScreen();
   });
 
   it('show the average on its way to the target when there is one', async () => {
     await openApp({ ...ADULT, target: TARGET }, '/trends', DIARY);
-    expect(await screen.findByLabelText(/^175 kcal of about 2.000 kcal$/)).toBeOnTheScreen();
+    expect(await screen.findByLabelText(/^250 kcal of about 2.000 kcal$/)).toBeOnTheScreen();
     expect(screen.getByLabelText('Protein 5 g of 100 g')).toBeOnTheScreen();
     expect(screen.getByLabelText('Carbs 10 g of 250 g')).toBeOnTheScreen();
     expect(screen.getByLabelText('Fat 4 g of 67 g')).toBeOnTheScreen();
@@ -83,23 +127,23 @@ describe('thirty days', () => {
     expect(screen.getByRole('radio', { name: '30 days' })).toBeChecked();
     expect(bars()).toHaveLength(30);
     expect(screen.getByRole('button', { name: /, 300 kcal$/ })).toBeOnTheScreen();
-    // (100 + 250 + 300) / 3, rounded.
-    expect(screen.getByLabelText('217 kcal')).toBeOnTheScreen();
+    // (250 + 300) / 2
+    expect(screen.getByLabelText('275 kcal')).toBeOnTheScreen();
 
     await choose('7 days');
     expect(await screen.findByText(SEVEN_DAYS)).toBeOnTheScreen();
     expect(bars()).toHaveLength(7);
-    expect(screen.getByLabelText('175 kcal')).toBeOnTheScreen();
+    expect(screen.getByLabelText('250 kcal')).toBeOnTheScreen();
   });
 
   // Right after the switch the seven days are still on the screen, until the thirty are read. The
-  // sentence then has to be the one of the seven days, never their count next to the new length ("2 of 30").
+  // sentence then has to be the one of the seven days, never their count next to the new length ("1 of 29").
   it('never pair the count of the other period with their own length', async () => {
     await openApp(ADULT, '/trends', DIARY);
     expect(await screen.findByText(SEVEN_DAYS)).toBeOnTheScreen();
 
     await choose('30 days');
-    const rightAfterTheSwitch = screen.queryByText('Based on 2 of 30 days. Empty days are left out.');
+    const rightAfterTheSwitch = screen.queryByText('Based on 1 of 29 days. Today and empty days are left out.');
     expect(await screen.findByText(THIRTY_DAYS)).toBeOnTheScreen();
     expect(rightAfterTheSwitch).toBeNull();
   });
@@ -216,10 +260,7 @@ describe('with numbers hidden', () => {
 });
 
 describe('after logging a meal', () => {
-  it('the trends include it', async () => {
-    await openApp(ADULT, '/trends', YESTERDAY_ONLY);
-    expect(await screen.findByText('Based on 1 of 7 days. Empty days are left out.')).toBeOnTheScreen();
-
+  async function logSoup() {
     await press('Log food');
     await press(/^Enter it yourself/);
     await type('Name', 'Soup');
@@ -228,11 +269,32 @@ describe('after logging a meal', () => {
     await press('Add to diary');
     await waitUntilGone('Add to diary');
     expect(await screen.findByRole('button', { name: 'Soup, 150 kcal · 1 item' })).toBeOnTheScreen();
+  }
 
-    await openTab('Trends');
+  it('the chart includes it at once, and the average when the day is over', async () => {
+    await openApp(ADULT, '/trends', YESTERDAY_ONLY);
     expect(await screen.findByText(SEVEN_DAYS)).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Today, 150 kcal' })).toBeSelected();
+
+    await logSoup();
+    await openTab('Trends');
+    expect(await screen.findByRole('button', { name: 'Today, 150 kcal' })).toBeSelected();
+    expect(screen.getByLabelText('250 kcal')).toBeOnTheScreen();
+    expect(screen.getByText(SEVEN_DAYS)).toBeOnTheScreen();
+
+    await theNextDayBegins();
+    expect(await screen.findByText('Based on 2 of 6 days. Today and empty days are left out.')).toBeOnTheScreen();
     // (150 + 250) / 2
     expect(screen.getByLabelText('200 kcal')).toBeOnTheScreen();
+  });
+
+  it('there is something to show, also when it is the first meal of all', async () => {
+    await openApp(ADULT, '/trends');
+    expect(await screen.findByText('Nothing to show yet')).toBeOnTheScreen();
+
+    await logSoup();
+    await openTab('Trends');
+    expect(screen.queryByText('Nothing to show yet')).toBeNull();
+    expect(await screen.findByText('Today: 150 kcal')).toBeOnTheScreen();
+    expect(screen.getByText(NO_AVERAGE_YET)).toBeOnTheScreen();
   });
 });

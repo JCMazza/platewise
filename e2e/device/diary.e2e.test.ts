@@ -6,6 +6,7 @@ import {
   CHECK_YOUR_MEAL,
   COLD_START_MS,
   FILES_ARE_CLOSED,
+  NO_AVERAGE_YET,
   OAT_BAR,
   SAVE_MS,
   SETTINGS,
@@ -128,7 +129,7 @@ describe('the diary', () => {
     await shot('day-against-target');
   });
 
-  it('shows the day in Trends', async () => {
+  it('shows the day in Trends, and says when the average comes', async () => {
     const { device, shot } = app;
     await device.tap('Trends');
     await device.waitForAll([
@@ -136,20 +137,16 @@ describe('the diary', () => {
       `Today: ${MORE_BANANA.kcal} kcal`,
       control(`Today, ${MORE_BANANA.kcal} kcal`, { selected: true }),
       control('Yesterday, nothing logged', { selected: false }),
-      // The average of the days that have entries, which is this one day.
-      `${MORE_BANANA.kcal} kcal of about 2,000 kcal`,
-      'Based on 1 of 7 days. Empty days are left out.',
+      // The average is made of full days with entries. Today is not over, and there is no other day with a meal.
+      NO_AVERAGE_YET,
+      absent(`${MORE_BANANA.kcal} kcal of about 2,000 kcal`),
     ]);
     await shot('trends');
 
     await device.tap('30 days');
-    await device.waitForAll([
-      control('30 days', { checked: true }),
-      `Today: ${MORE_BANANA.kcal} kcal`,
-      'Based on 1 of 30 days. Empty days are left out.',
-    ]);
+    await device.waitForAll([control('30 days', { checked: true }), `Today: ${MORE_BANANA.kcal} kcal`, NO_AVERAGE_YET]);
     await device.tap('7 days');
-    await device.waitForAll([control('7 days', { checked: true }), 'Based on 1 of 7 days. Empty days are left out.']);
+    await device.waitForAll([control('7 days', { checked: true }), NO_AVERAGE_YET]);
   });
 
   it('shows no calories on the diary or in Trends once numbers are hidden', async () => {

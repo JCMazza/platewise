@@ -68,7 +68,8 @@ describe('meals of other days', () => {
   it('opens a day of the chart in the diary', async () => {
     const { device, shot } = app;
     await device.tap('Trends');
-    await device.waitForAll([`Today: ${BANANA.kcal} kcal`, 'Based on 2 of 7 days. Empty days are left out.']);
+    // Both days are in the chart. Only yesterday is over, so the average is made of that one.
+    await device.waitForAll([`Today: ${BANANA.kcal} kcal`, 'Based on 1 of 6 days. Today and empty days are left out.']);
     await device.tap(`Yesterday, ${BANANA.kcal} kcal`);
     await device.waitForAll([`Yesterday: ${BANANA.kcal} kcal`, control(`Yesterday, ${BANANA.kcal} kcal`, { selected: true })]);
     await shot('yesterday-in-trends');

@@ -8,6 +8,7 @@ import {
   BANANA,
   CHECK_YOUR_MEAL,
   EMPTY_DIARY,
+  NO_AVERAGE_YET,
   PRIVACY_LINK,
   SAVE_MS,
   SETTINGS,
@@ -123,7 +124,7 @@ describe('dark mode', () => {
     await seenInTheDark('trends', [
       `Today: ${BANANA.kcal} kcal`,
       control(`Today, ${BANANA.kcal} kcal`, { selected: true }),
-      'Based on 1 of 7 days. Empty days are left out.',
+      NO_AVERAGE_YET,
     ]);
 
     await device.tap('Settings');
