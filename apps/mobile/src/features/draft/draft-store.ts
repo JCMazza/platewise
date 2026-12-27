@@ -31,6 +31,8 @@ export interface Draft {
   title?: string;
   /** The name comes from an analysis, and not from the user. It goes with the foods it was made for. */
   isTitleProposed?: boolean;
+  /** The name came with the foods of an earlier meal. It may be the user's own, so no correction changes it, but it goes with the last food. */
+  isTitleRepeated?: boolean;
   day: Day;
   slot: MealSlot;
   origin: MealOrigin;
@@ -103,7 +105,8 @@ export interface DraftState {
   addItem(item: FoodItem, origin: MealOrigin, options?: { keepsRetry?: boolean }): void;
   updateItem(item: FoodItem): void;
   removeItem(id: string): void;
-  setTitle(title: string): void;
+  /** Whoever types a name has made it their own. `isRepeated` is for one that comes with the foods of an earlier meal. */
+  setTitle(title: string, options?: { isRepeated?: boolean }): void;
   setSlot(slot: MealSlot): void;
   setDay(day: Day): void;
   dismissClarification(): void;
@@ -413,13 +416,15 @@ export function createDraftStore({ api, barcodes, media, meals, newId, now }: Dr
         const draft = { ...meal, title: ownTitle(meal), mealId: id, demo: false };
         reset(draft, { opened: draft, leaving: deleting.has(id) ? 'deleting' : undefined });
       },
-      repeat: (meal, day) =>
+      repeat: (meal, day) => {
+        const title = ownTitle(meal);
         reset({
           ...emptyDraft(day),
-          title: ownTitle(meal),
+          ...(title ? { title, isTitleRepeated: true } : {}),
           origin: meal.origin,
           items: meal.items.map((item) => ({ ...item, id: newId() })),
-        }),
+        });
+      },
 
       scan: (captured, note) => enqueue(toJob({ kind: 'media', media: captured, ...(note ? { note } : {}) })),
       scanUnreadable: () => {
@@ -456,10 +461,12 @@ export function createDraftStore({ api, barcodes, media, meals, newId, now }: Dr
             const listed = describeItems(result.items.map(({ name }) => name));
             const hasNewName = result.title !== listed || describeItems(items.map(({ name }) => name)) !== listed;
             const renamed = draft.isTitleProposed && result.title && hasNewName ? { title: onOneLine(result.title) } : {};
+            // One that came with the foods of an earlier meal goes if no food is left, as it does when they are taken out by hand.
+            const unnamed = draft.isTitleRepeated && result.items.length === 0 ? { title: undefined, isTitleRepeated: undefined } : {};
             return {
               // A server without an AI key answers a correction with sample data too, and says so.
-              draft: { ...draft, ...renamed, items: result.items, demo: draft.demo || result.demo, clarification: undefined },
-              lastAnswer: { before: { ...answered(draft), title: draft.title } },
+              draft: { ...draft, ...renamed, ...unnamed, items: result.items, demo: draft.demo || result.demo, clarification: undefined },
+              lastAnswer: { before: { ...answered(draft), title: draft.title, isTitleRepeated: draft.isTitleRepeated } },
               // The words stay until they have done their work, so nothing has to be typed twice after a failure. What was typed
               // since they were sent has not been sent.
               ...(get().correction.trim() === instruction ? { correction: '' } : {}),
@@ -473,8 +480,11 @@ export function createDraftStore({ api, barcodes, media, meals, newId, now }: Dr
       undo: () => {
         const { lastAnswer } = get();
         if (!lastAnswer) return;
-        // A name that was typed since then stays.
-        updateDraft(({ title, isTitleProposed }) => ({ ...lastAnswer.before, ...(isTitleProposed && 'title' in lastAnswer.before ? {} : { title }) }));
+        // A name that was typed since then stays. If there is none, the one that went with the foods comes back with them.
+        updateDraft(({ title, isTitleProposed, isTitleRepeated }) => ({
+          ...lastAnswer.before,
+          ...(title === undefined || isTitleProposed ? {} : { title, isTitleRepeated }),
+        }));
         set({ lastAnswer: undefined });
       },
 
@@ -494,11 +504,12 @@ export function createDraftStore({ api, barcodes, media, meals, newId, now }: Dr
         updateDraft((draft) => {
           const items = draft.items.filter((item) => item.id !== id);
           // Whatever is added next is another dish, and gets a name of its own.
-          return { items, ...(items.length === 0 && draft.isTitleProposed ? { title: undefined, isTitleProposed: undefined } : {}) };
+          const isNameGone = items.length === 0 && (draft.isTitleProposed || draft.isTitleRepeated);
+          return { items, ...(isNameGone ? { title: undefined, isTitleProposed: undefined, isTitleRepeated: undefined } : {}) };
         });
         set({ lastAnswer: undefined });
       },
-      setTitle: (title) => updateDraft(() => ({ title: onOneLine(title), isTitleProposed: undefined })),
+      setTitle: (title, { isRepeated } = {}) => updateDraft(() => ({ title: onOneLine(title), isTitleProposed: undefined, isTitleRepeated: isRepeated })),
       setSlot: (slot) => updateDraft(() => ({ slot })),
       setDay: (day) => updateDraft(() => ({ day })),
       dismissClarification: () => updateDraft(() => ({ clarification: undefined })),

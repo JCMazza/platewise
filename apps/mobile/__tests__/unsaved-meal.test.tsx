@@ -89,6 +89,17 @@ describe('a meal that is not saved when the phone closes the app', () => {
     expect(next.draft.getState()).toMatchObject({ canRetry: false, error: undefined, draft: { items: [{ id: 'rice' }, { id: 'noodles' }] } });
   });
 
+  it('still has the name of the earlier meal it repeats, and only for as long as it has foods', async () => {
+    const { draft, database } = await testServices();
+    draft.getState().repeat(LUNCH);
+
+    const next = await testServices({ database });
+    const { items } = next.draft.getState().draft;
+    expect(next.draft.getState().draft).toMatchObject({ title: 'Lunch box', items: [{ name: 'lunch-item' }] });
+    next.draft.getState().removeItem(items[0]!.id);
+    expect(next.draft.getState().draft).toMatchObject({ title: undefined, items: [] });
+  });
+
   it('is still a change of the meal in the diary, and is saved as one', async () => {
     const app = await openApp(ADULT, '/', [LUNCH]);
     await press(/^Lunch box/);

@@ -178,6 +178,87 @@ describe('draft store', () => {
     expect(draftTitle(draft.getState().draft)).toBe('Leftovers');
   });
 
+  describe('the name of an earlier meal', () => {
+    async function openLeftovers(how: 'repeat' | 'edit') {
+      const fixture = await setUp();
+      const { draft } = fixture;
+      draft.getState()[how](meal('a', { title: 'Leftovers', items: [food('rice', 'Rice'), food('beans', 'Beans')] }));
+      const takeOutAll = () => {
+        for (const { id } of draft.getState().draft.items) draft.getState().removeItem(id);
+      };
+      return { ...fixture, takeOutAll };
+    }
+
+    it('goes with the last of the foods when the meal is logged again, and what is added next has a name of its own', async () => {
+      const { draft, api, takeOutAll } = await openLeftovers('repeat');
+      draft.getState().removeItem(draft.getState().draft.items[0]!.id);
+      expect(draft.getState().draft).toMatchObject({ title: 'Leftovers', items: [{ name: 'Beans' }] });
+      takeOutAll();
+      draft.getState().addItem(food('tea', 'Tea'), 'search');
+      expect(draftTitle(draft.getState().draft)).toBe('Tea');
+
+      takeOutAll();
+      api.describe.mockResolvedValue(analysis([food('noodles')], { title: 'Noodle soup' }));
+      await draft.getState().describe('noodles');
+      expect(draft.getState().draft.title).toBe('Noodle soup');
+    });
+
+    it('stays through a correction of the foods and through undoing it, and still goes with the last of them', async () => {
+      const { draft, api, takeOutAll } = await openLeftovers('repeat');
+      api.revise.mockResolvedValue(analysis([food('tofu')], { title: 'Tofu bowl' }));
+      await draft.getState().revise('it was tofu');
+      expect(draft.getState().draft).toMatchObject({ title: 'Leftovers', items: [{ id: 'tofu' }] });
+      draft.getState().undo();
+      expect(draft.getState().draft).toMatchObject({ title: 'Leftovers', items: [{ name: 'Rice' }, { name: 'Beans' }] });
+      takeOutAll();
+      expect(draft.getState().draft.title).toBeUndefined();
+    });
+
+    it('goes with a correction that leaves no food as well, and is back when that is undone', async () => {
+      const { draft, api, takeOutAll } = await openLeftovers('repeat');
+      api.revise.mockResolvedValue(analysis([], { title: 'Meal' }));
+      await draft.getState().revise('I had nothing after all');
+      expect(draft.getState().draft).toMatchObject({ title: undefined, items: [] });
+      draft.getState().undo();
+      expect(draft.getState().draft).toMatchObject({ title: 'Leftovers', items: [{ name: 'Rice' }, { name: 'Beans' }] });
+      takeOutAll();
+      expect(draft.getState().draft.title).toBeUndefined();
+    });
+
+    it('gives way for good to one that is typed, which stays without any food too', async () => {
+      const { draft, api, takeOutAll } = await openLeftovers('repeat');
+      draft.getState().setTitle('Friday dinner');
+      takeOutAll();
+      expect(draft.getState().draft).toMatchObject({ title: 'Friday dinner', items: [] });
+
+      // So does one that is typed after a correction has left no food. Undoing that brings the foods back, and not the name.
+      draft.getState().repeat(meal('a', { title: 'Leftovers' }));
+      api.revise.mockResolvedValue(analysis([]));
+      await draft.getState().revise('I had nothing after all');
+      draft.getState().setTitle('Friday dinner');
+      draft.getState().undo();
+      expect(draft.getState().draft).toMatchObject({ title: 'Friday dinner', items: [{ name: 'a-item' }] });
+      takeOutAll();
+      expect(draft.getState().draft.title).toBe('Friday dinner');
+    });
+
+    it('goes with the last food also when the diary has the meal by then, because it was changed during its save', async () => {
+      const { draft, takeOutAll } = await openLeftovers('repeat');
+      const saving = draft.getState().save();
+      draft.getState().addItem(food('oil'), 'manual');
+      const saved = await saving;
+      expect(draft.getState().draft).toMatchObject({ mealId: saved?.id, title: 'Leftovers', items: [{ name: 'Rice' }, { name: 'Beans' }, { id: 'oil' }] });
+      takeOutAll();
+      expect(draft.getState().draft.title).toBeUndefined();
+    });
+
+    it('stays without any food when the meal itself was opened to change it', async () => {
+      const { draft, takeOutAll } = await openLeftovers('edit');
+      takeOutAll();
+      expect(draft.getState().draft).toMatchObject({ mealId: 'a', title: 'Leftovers', items: [] });
+    });
+  });
+
   it('says how many foods a correction in words can take, and sends none that is too long for the server', async () => {
     const { draft, api } = await setUp();
     for (let no = 0; no <= 30; no += 1) draft.getState().addItem(food(`food-${no}`), 'manual');

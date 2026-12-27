@@ -25,7 +25,7 @@ export function LogAgainRow({ meal }: { meal: DiaryMeal }) {
         // On its own it is the same meal again, with the name it was given.
         const isWholeMeal = open.items.length === 0 && !open.mealId && open.title === undefined;
         for (const item of meal.items) addItem({ ...item, id: newId() }, meal.origin);
-        if (title && isWholeMeal) setTitle(title);
+        if (title && isWholeMeal) setTitle(title, { isRepeated: true });
         router.dismissTo('/review');
       }}
     />

@@ -16,6 +16,7 @@ const draftSchema = z.object({
   createdAt: z.string().optional(),
   title: z.string().optional(),
   isTitleProposed: z.boolean().optional(),
+  isTitleRepeated: z.boolean().optional(),
   day: daySchema,
   slot: mealSlotSchema,
   origin: mealOriginSchema,

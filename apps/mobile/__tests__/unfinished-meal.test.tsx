@@ -505,6 +505,70 @@ describe('the ways to log food, with a meal on the check screen', () => {
   });
 });
 
+describe('the name of a meal that is logged again', () => {
+  const PORRIDGE = meal('porridge', { day: YESTERDAY, title: 'Porridge', items: [food('oats', 'Oats', 380)] });
+
+  /** The two places that offer earlier meals, and the way there from the start. */
+  const PLACES: [string, () => Promise<unknown>][] = [
+    ['the diary', () => screen.findByText('Nothing logged yet')],
+    [
+      'the ways to log food',
+      async () => {
+        await press('Log food');
+        await screen.findByRole('button', { name: /^Search foods/ });
+      },
+    ],
+  ];
+
+  /** Takes the only food out that the meal has left. */
+  async function takeOut(name: RegExp) {
+    await press(name);
+    await press('Remove');
+    expect(await screen.findByText('No food here yet')).toBeOnTheScreen();
+  }
+
+  it.each(PLACES)('goes with the last of its foods, so that no other food is saved under it: from %s', async (_place, goThere) => {
+    const { meals } = await openApp(ADULT, '/', [PORRIDGE]);
+    await goThere();
+    await press('Porridge');
+    expect(await screen.findByLabelText('Meal name')).toHaveDisplayValue('Porridge');
+    await takeOut(/^Oats, about 100 g/);
+    await press('Add food');
+    await press(/^Search foods/);
+    await type('Search foods', 'banana');
+    await press(/^Banana, raw/);
+    await press('Add to diary');
+    await waitUntilGone('Add to diary');
+    expect(await meals.forDays(TODAY, TODAY)).toMatchObject([{ title: 'Banana, raw', items: [{ name: 'Banana, raw' }] }]);
+    expect(await screen.findByRole('button', { name: /^Banana, raw, .* · 1 item$/ })).toBeOnTheScreen();
+  });
+
+  it.each(PLACES)('stays through a correction in words, and one that is typed stays without any food too: from %s', async (_place, goThere) => {
+    const { api } = await openApp(CONSENTED, '/', [PORRIDGE]);
+    api.revise.mockResolvedValue(analysis([food('semolina', 'Semolina')], { title: 'Semolina pudding' }));
+    await goThere();
+    await press('Porridge');
+    await type('Something not right?', 'It was semolina');
+    await press('Fix it');
+    expect(await screen.findByRole('button', { name: /^Semolina, about 100 g/ })).toBeOnTheScreen();
+    expect(screen.getByLabelText('Meal name')).toHaveDisplayValue('Porridge');
+
+    await type('Meal name', 'Breakfast in bed');
+    await takeOut(/^Semolina, about 100 g/);
+    expect(screen.getByLabelText('Meal name')).toHaveDisplayValue('Breakfast in bed');
+  });
+
+  it('gives way to the name of another one that is logged again in its place', async () => {
+    await openApp(ADULT, '/', [PORRIDGE, meal('soup', { day: YESTERDAY, title: 'Soup of the day' })]);
+    await press('Porridge');
+    await takeOut(/^Oats, about 100 g/);
+    await press('Add food');
+    await press('Soup of the day');
+    expect(await screen.findByRole('button', { name: /^soup-item, about 100 g/ })).toBeOnTheScreen();
+    expect(screen.getByLabelText('Meal name')).toHaveDisplayValue('Soup of the day');
+  });
+});
+
 describe('two quick taps on “Log again”', () => {
   it('start one meal, and do not ask about it as an unfinished one', async () => {
     await openApp(ADULT, '/', [meal('porridge', { day: YESTERDAY, title: 'Porridge' })]);
