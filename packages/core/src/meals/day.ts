@@ -1,22 +1,50 @@
 import type { Day } from './meal';
 
-/** Formats with local date parts: `toISOString` would shift the day near midnight. */
-export function toDay(date: Date): Day {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
+/**
+ * What the clock on the wall shows at a moment, where the phone is now.
+ *
+ * `getHours` and its like would not do. The JavaScript engine of the app reads the time zone once, when it starts, and after a
+ * flight goes on with the old one for as long as the app stays in memory. `Intl` asks the phone every time.
+ */
+function onTheClock(date: Date): (part: 'year' | 'month' | 'day' | 'hour') => string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    calendar: 'gregory',
+    numberingSystem: 'latn',
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+  }).formatToParts(date);
+  return (part) => parts.find(({ type }) => type === part)?.value ?? '';
 }
 
-/** Local noon, so adding days never crosses a daylight-saving gap into the wrong date. */
-export function dayToDate(day: Day): Date {
+/** The day it is at a moment, where the phone is now. */
+export function toDay(date: Date): Day {
+  const read = onTheClock(date);
+  return `${read('year')}-${read('month')}-${read('day')}`;
+}
+
+/** The hour of the day it is at a moment, from 0 to 23, where the phone is now. */
+export function hourOf(date: Date): number {
+  return Number(onTheClock(date)('hour'));
+}
+
+/** A day is a date on the calendar and no moment. Counted in UTC, neither a time zone nor a clock change can shift it. */
+function startOf(day: Day): Date {
   const [year, month, date] = day.split('-').map(Number) as [number, number, number];
-  return new Date(year, month - 1, date, 12);
+  return new Date(Date.UTC(year, month - 1, date));
+}
+
+/** A day in the words of the phone, for example "Thu, Dec 24". */
+export function writeDay(day: Day, parts: Intl.DateTimeFormatOptions): string {
+  return startOf(day).toLocaleDateString(undefined, { ...parts, timeZone: 'UTC' });
 }
 
 export function addDays(day: Day, count: number): Day {
-  const date = dayToDate(day);
-  date.setDate(date.getDate() + count);
-  return toDay(date);
+  const date = startOf(day);
+  date.setUTCDate(date.getUTCDate() + count);
+  return date.toISOString().slice(0, 10);
 }
 
 /** The `count` days ending on `end`, oldest first. */
@@ -28,7 +56,7 @@ const DAY_MS = 86_400_000;
 
 /** Whole days from `from` to `to`; negative when `to` is the earlier one. */
 export function daysBetween(from: Day, to: Day): number {
-  return Math.round((dayToDate(to).getTime() - dayToDate(from).getTime()) / DAY_MS);
+  return (startOf(to).getTime() - startOf(from).getTime()) / DAY_MS;
 }
 
 /**

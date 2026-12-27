@@ -1,10 +1,10 @@
 import {
   addDays,
-  dayToDate,
   isExact,
   plainDigits,
   readableName,
   toDay,
+  writeDay,
   type Day,
   type Estimate,
   type FoodItem,
@@ -46,7 +46,7 @@ export function formatKcalRange(estimate: Estimate): string | undefined {
 export function formatDay(day: Day, today = toDay(new Date())): string {
   if (day === today) return 'Today';
   if (day === addDays(today, -1)) return 'Yesterday';
-  return dayToDate(day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  return writeDay(day, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 /** "about 150 g", or a number of portions when nobody knows the weight. */

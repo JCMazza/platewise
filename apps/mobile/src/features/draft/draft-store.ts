@@ -1,6 +1,7 @@
 import {
   describeItems,
   exactly,
+  hourOf,
   MAX_REVISED_ITEMS,
   per100gFrom,
   slotForHour,
@@ -216,7 +217,7 @@ export type DraftStore = ReturnType<typeof createDraftStore>;
 export function createDraftStore({ api, barcodes, media, meals, newId, now }: DraftDependencies, kept?: KeptMeal) {
   const emptyDraft = (day?: Day): Draft => ({
     day: day ?? toDay(now()),
-    slot: slotForHour(now().getHours()),
+    slot: slotForHour(hourOf(now())),
     origin: 'manual',
     items: [],
     demo: false,

@@ -1,7 +1,7 @@
 import { addDays, toDay } from '@platewise/core';
 import { screen, waitFor } from '@testing-library/react-native';
 import { meal } from './support/fakes';
-import { ADULT, comeBackAfter, openApp, openTab, press, theNextDayBegins, type, waitUntilGone } from './support/open-app';
+import { ADULT, comeBackAfter, flyTo, openApp, openTab, press, theNextDayBegins, type, waitUntilGone } from './support/open-app';
 
 // The day the diary shows is kept above every screen, so that the check screen can set it when a
 // meal is saved (check-meal has those tests). It must still not outlive the diary it belongs to.
@@ -62,6 +62,21 @@ describe('the day the diary shows', () => {
     expect(draft.getState().draft.day).toBe(TODAY);
     await theNextDayBegins();
     await waitFor(() => expect(draft.getState().draft.day).toBe(addDays(TODAY, 1)));
+  });
+
+  it('is the day it is where the phone is after a flight, without a restart, and saved meals keep theirs', async () => {
+    const { draft, meals } = await openApp(ADULT, '/', [meal('y', { day: TODAY })]);
+    expect(await screen.findByRole('button', { name: MEAL_Y })).toBeOnTheScreen();
+    // Fourteen hours ahead of the world clock it is two in the morning of the next day by now.
+    jest.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
+    await flyTo('Pacific/Kiritimati');
+
+    expect(await screen.findByText('Nothing logged yet')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: THIS_DAY })).toBeSelected();
+    expect(screen.getByRole('button', { name: THE_DAY_BEFORE })).toHaveAccessibleName(/has entries$/);
+    // The next meal is for that day and that time of day.
+    expect(draft.getState().draft).toMatchObject({ day: addDays(TODAY, 1), slot: 'snack' });
+    expect((await meals.all()).map(({ day }) => day)).toEqual([TODAY]);
   });
 
   it('is today again after a long break, and stays where it is over a short one', async () => {

@@ -1,4 +1,3 @@
-import { addDays, dayToDate, toDay } from '@platewise/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
@@ -58,12 +57,20 @@ function loadRoutes(folder: string) {
 }
 loadRoutes(APP_DIR);
 
+/** Noon on the clock of the phone, this many days from now. */
+function noonIn(days: number): Date {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  date.setHours(12, 0, 0, 0);
+  return date;
+}
+
 /**
  * When every test opens the app: at noon of the day on which the tests run. A test moves the clock on, by hours or only by
  * the moments it waits, and close to midnight that would take it into the next day. It is worked out once, so a test file that
  * midnight passes over stays on the day it began on.
  */
-const NOON = dayToDate(toDay(new Date()));
+const NOON = noonIn(0);
 
 export const ADULT: Partial<Settings> = { ageGate: 'adult' };
 export const CONSENTED: Partial<Settings> = { ...ADULT, aiConsent: { version: 1, at: '2026-12-23T00:00:00.000Z' } };
@@ -199,7 +206,7 @@ async function tellApp(state: 'active' | 'background') {
 
 /** Midnight passes on the phone's clock, and the app is looked at again the day after. */
 export async function theNextDayBegins() {
-  jest.setSystemTime(dayToDate(addDays(toDay(new Date()), 1)));
+  jest.setSystemTime(noonIn(1));
   await tellApp('active');
 }
 
@@ -209,6 +216,19 @@ export async function comeBackAfter(minutes: number) {
   jest.setSystemTime(Date.now() + minutes * 60_000);
   await tellApp('active');
 }
+
+let zoneOfThePhone: jest.SpyInstance | undefined;
+
+/**
+ * The phone is carried to another time zone while the app stays in memory, and the app is then opened again. On the phone
+ * only `Intl` hears of that: `getHours` and its like go on with the time zone the app was started in, as they do here.
+ */
+export async function flyTo(timeZone: string) {
+  const { DateTimeFormat } = Intl;
+  zoneOfThePhone = jest.spyOn(Intl, 'DateTimeFormat').mockImplementation((locales, options) => new DateTimeFormat(locales, { timeZone, ...options }));
+  await comeBackAfter(0);
+}
+afterEach(() => zoneOfThePhone?.mockRestore());
 
 // Every test opens the app anew, so nothing of an earlier app is left waiting for this one to come to the front.
 beforeEach(() => jest.mocked(AppState.addEventListener).mockClear());

@@ -1,4 +1,4 @@
-import { daysEnding, dayToDate, pageEnding, type Day } from '@platewise/core';
+import { daysEnding, pageEnding, writeDay, type Day } from '@platewise/core';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTrend } from '@/data/queries';
 import { formatDay } from '@/ui/format';
@@ -13,7 +13,7 @@ const CIRCLE = 40;
 
 /** The spoken name holds the words the button shows, so it can also be picked by voice: "Today, Thu, Dec 24". */
 function dayName(day: Day, today: Day): string {
-  const shown = dayToDate(day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const shown = writeDay(day, { weekday: 'short', day: 'numeric', month: 'short' });
   const named = formatDay(day, today);
   return named === shown ? shown : `${named}, ${shown}`;
 }
@@ -59,7 +59,6 @@ export function WeekStrip({ day, today, onPick }: { day: Day; today: Day; onPick
       {daysEnding(end, DAYS).map((entry, index) => {
         const isPicked = entry === day;
         const isToday = entry === today;
-        const date = dayToDate(entry);
         return (
           <Pressable
             key={entry}
@@ -73,7 +72,7 @@ export function WeekStrip({ day, today, onPick }: { day: Day; today: Day; onPick
             }}
             style={({ pressed }) => [styles.day, paddingOf(index), { opacity: pressed ? 0.6 : 1 }]}>
             <AppText variant="small" color={isPicked ? 'text' : 'textMuted'} maxFontSizeMultiplier={1.3} numberOfLines={1}>
-              {date.toLocaleDateString(undefined, { weekday: 'short' })}
+              {writeDay(entry, { weekday: 'short' })}
             </AppText>
             <View
               style={[
@@ -81,7 +80,7 @@ export function WeekStrip({ day, today, onPick }: { day: Day; today: Day; onPick
                 isPicked ? { backgroundColor: colors.primary, borderColor: colors.primary } : { borderColor: isToday ? colors.primary : 'transparent' },
               ]}>
               <AppText variant="value" color={isPicked ? 'onPrimary' : isToday ? 'primary' : 'text'} maxFontSizeMultiplier={1.3}>
-                {date.getDate()}
+                {Number(entry.slice(-2))}
               </AppText>
             </View>
             {/* On a day without entries the dot is there and unseen. Without a colour Android would drop it, and once

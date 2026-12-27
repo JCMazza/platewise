@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { addDays, daysBetween, daysEnding, pageEnding, toDay } from './day';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { addDays, daysBetween, daysEnding, hourOf, pageEnding, toDay, writeDay } from './day';
 import { exactly } from '../nutrition/estimate';
 import { itemKcal, itemNutrients, scaleItem, totalNutrients, withGrams, withKnownWeight, withUnknownWeight, type FoodItem } from './food-item';
 import { describeItems, mealsTotal, slotForHour, type Meal } from './meal';
@@ -68,6 +68,53 @@ describe('a food entered without its weight', () => {
     const portion = withUnknownWeight(withKnownWeight(pie, 18));
     expect(portion).toMatchObject({ weightUnknown: true, grams: exactly(100) });
     expect(itemNutrients(portion).kcal).toBeCloseTo(206, 9);
+  });
+});
+
+/**
+ * The phone is somewhere else than when the app was started. The JavaScript engine of the app goes on with the time zone of
+ * the start in `getHours` and its like, as Node does here, while `Intl` and the texts of a date have the new one.
+ */
+function flyTo(timeZone: string) {
+  const { DateTimeFormat } = Intl;
+  vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (locales, options) {
+    return new DateTimeFormat(locales, { timeZone, ...options });
+  });
+  vi.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (this: Date, locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
+    return new DateTimeFormat(locales, { timeZone, ...options }).format(this);
+  });
+}
+
+describe('after a flight, with the app still open', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const NOW = new Date('2026-12-27T12:15:00Z');
+
+  it.each([
+    ['Asia/Tokyo', '2026-12-27', 21],
+    ['America/Los_Angeles', '2026-12-27', 4],
+    ['Pacific/Kiritimati', '2026-12-28', 2],
+    ['Pacific/Pago_Pago', '2026-12-27', 1],
+    ['Pacific/Auckland', '2026-12-28', 1],
+  ])('takes the day and the hour from the clocks in %s', (timeZone, day, hour) => {
+    flyTo(timeZone);
+    expect(toDay(NOW)).toBe(day);
+    expect(hourOf(NOW)).toBe(hour);
+  });
+
+  it('calls the first hour of a day 0', () => {
+    flyTo('Asia/Tokyo');
+    expect(hourOf(new Date('2026-12-27T15:30:00Z'))).toBe(0);
+    expect(toDay(new Date('2026-12-27T15:30:00Z'))).toBe('2026-12-28');
+  });
+
+  it.each(['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Asia/Kolkata'])('writes and counts days the same in %s as anywhere else', (timeZone) => {
+    flyTo(timeZone);
+    expect(writeDay('2026-12-27', { day: 'numeric' })).toBe('27');
+    expect(addDays('2026-12-27', 1)).toBe('2026-12-28');
+    expect(daysBetween('2026-12-27', '2027-01-03')).toBe(7);
   });
 });
 

@@ -1,4 +1,4 @@
-import { addDays, dayToDate, toDay, type Day } from '@platewise/core';
+import { addDays, toDay, writeDay, type Day } from '@platewise/core';
 import { createContext, use, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, AppState } from 'react-native';
 import { renewBlank } from '@/features/draft/draft-store';
@@ -30,11 +30,10 @@ const LONG_BREAK_MS = 30 * 60_000;
  * so the header is as high on one day as on the next and nothing below it moves.
  */
 export function dayHeading(day: Day, today: Day): { title: string; date: string } {
-  const date = dayToDate(day);
   const isToday = day === today;
   return {
-    title: isToday || day === addDays(today, -1) ? formatDay(day, today) : date.toLocaleDateString(undefined, { weekday: 'long' }),
-    date: date.toLocaleDateString(undefined, isToday ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long' }),
+    title: isToday || day === addDays(today, -1) ? formatDay(day, today) : writeDay(day, { weekday: 'long' }),
+    date: writeDay(day, isToday ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long' }),
   };
 }
 

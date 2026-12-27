@@ -1,4 +1,4 @@
-import { addDays, dayToDate, mealOriginSchema, toDay, type Day } from '@platewise/core';
+import { addDays, mealOriginSchema, toDay, writeDay, type Day } from '@platewise/core';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { AccessibilityInfo, Dimensions, ScrollView, StyleSheet, type ScrollViewInstance, type ViewStyle } from 'react-native';
 import type { TestInstance } from 'test-renderer';
@@ -16,11 +16,10 @@ const YESTERDAY = addDays(TODAY, -1);
 const TWO_DAYS_AGO = addDays(TODAY, -2);
 const TARGET = { kcal: 2000, protein: 100, carbs: 250, fat: 67, fiber: 28, origin: 'manual' } as const;
 
-const written = (day: Day, parts: Intl.DateTimeFormatOptions) => dayToDate(day).toLocaleDateString(undefined, parts);
-const fullDate = (day: Day) => written(day, { weekday: 'long', day: 'numeric', month: 'long' });
-const dayAndMonth = (day: Day) => written(day, { day: 'numeric', month: 'long' });
-const weekday = (day: Day) => written(day, { weekday: 'long' });
-const shortDate = (day: Day) => written(day, { weekday: 'short', day: 'numeric', month: 'short' });
+const fullDate = (day: Day) => writeDay(day, { weekday: 'long', day: 'numeric', month: 'long' });
+const dayAndMonth = (day: Day) => writeDay(day, { day: 'numeric', month: 'long' });
+const weekday = (day: Day) => writeDay(day, { weekday: 'long' });
+const shortDate = (day: Day) => writeDay(day, { weekday: 'short', day: 'numeric', month: 'short' });
 
 /** What a screen reader is told in so many words, next to what it reads from the screen. */
 const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
