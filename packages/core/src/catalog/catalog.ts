@@ -23,13 +23,15 @@ export function readableName(name: string): string {
 /**
  * What a measure is called on a button, where its weight follows in brackets: "1/2 chicken (yield after cooking, bone
  * removed)" reads "1/2 chicken", "1 cup (8 fl oz)" reads "1 cup, 8 fl oz", and "1 100 calorie package" reads
- * "1 package, 100 calories".
+ * "1 package, 100 calories". Behind the brackets stands the weight, so a measure never begins with two numbers in a row.
  */
 export function readableMeasure(label: string): string {
   return readableName(label)
     .replace(/ \(yield after cooking[^)]*\)/, '')
     .replace(/ \(([^)]*)\)/g, ', $1')
-    .replace(/^1 (\d+) calorie (.+)$/, '1 $2, $1 calories')
+    .replace(/^1 (\d+)[ -]calorie (.+)$/, '1 $2, $1 calories')
+    .replace(/^1 (\d+)-inch (.+)$/, '1 $2, $1 inch')
+    .replace(/^1 ([\d/-]+") dia\b.*$/, '1 piece, $1 across')
     .replace(/^1 ([\d.]+ (?:fl )?oz) (.+)$/, '1 $2, $1');
 }
 
@@ -90,13 +92,17 @@ interface IndexedFood {
    */
   leadingParts: string[][];
   words: string[];
+  /** The everyday form of a food: see `GENERIC`. */
+  isGeneric: boolean;
 }
 
 /** Everyday words that USDA descriptions spell differently, in singular form. */
 const SYNONYMS: Record<string, string> = {
   aubergine: 'eggplant',
   beetroot: 'beets',
-  cola: 'soft drink',
+  coke: 'soft drink cola',
+  cola: 'soft drink cola',
+  cornflake: 'corn flakes',
   courgette: 'summer squash green',
   crisp: 'potato chips',
   donut: 'doughnut',
@@ -105,20 +111,41 @@ const SYNONYMS: Record<string, string> = {
   hotdog: 'hot dog',
   mayo: 'mayonnaise',
   mince: 'ground beef',
+  omelette: 'omelet',
   porridge: 'oatmeal',
   prawn: 'shrimp',
   rocket: 'arugula',
   soda: 'soft drink',
   spaghetti: 'pasta',
+  tofu: 'soybean curd',
   wholemeal: 'whole wheat',
   yoghurt: 'yogurt',
   zucchini: 'summer squash green',
 };
+/**
+ * What a word means when it is all that was typed, in singular form. Beside other words it is part of another food: "tea" is
+ * black tea and "ginger tea" is not, "toast" is bread and "French toast" is not.
+ */
+const ON_ITS_OWN: Record<string, string> = {
+  cake: 'cake cupcake',
+  chip: 'potato chips',
+  chocolate: 'chocolate candy',
+  granola: 'cereal granola',
+  lasagna: 'lasagna meat',
+  melon: 'honeydew melon',
+  omelet: 'egg omelet scrambled',
+  omelette: 'egg omelet scrambled',
+  tea: 'tea hot leaf black',
+  toast: 'bread toasted',
+  walnut: 'walnuts excluding honey roasted',
+};
 const FILLER = new Set(['a', 'an', 'and', 'of', 'the', 'with', 'in', 'on', 'some', 'or', 'to', 'as']);
 /** Marks the everyday form of a food ("Rice, white, cooked, as ingredient"), the best guess when the query says no more. */
-const GENERIC = new Set(['nfs', 'raw', 'cooked', 'plain', 'whole', 'brewed']);
-/** Ordinary ways to serve a food. Unlike other words nobody asked for, they say nothing against it. */
-const NEUTRAL = new Set(['baked', 'broiled', 'roasted', 'skin', 'eaten']);
+const GENERIC = new Set(['nfs', 'raw', 'cooked', 'plain', 'regular', 'whole', 'brewed', 'leaf']);
+/** What "whole" says of an egg or of milk, it does not say in front of these: whole wheat is one kind of flour among others. */
+const WHOLE_KINDS = new Set(['wheat', 'grain']);
+/** Ordinary ways to serve a food and places to get it. Unlike other words nobody asked for, they say nothing against it. */
+const NEUTRAL = new Set(['baked', 'broiled', 'roasted', 'skin', 'eaten', 'from', 'restaurant', 'fast', 'food']);
 /** Forms that are rarely meant unless the query says so. */
 const UNUSUAL = new Set(['baby', 'canned', 'ground', 'imitation', 'infant', 'meatless', 'pickled', 'substitute']);
 /** Foods that are eaten cooked, so that "raw" is not their everyday form. */
@@ -138,11 +165,11 @@ function singular(word: string): string {
   return word;
 }
 
+/** Hardly any name has an accent, and on Android the engine has to ask the system to take one off, which adds up over thousands of names. */
+const withoutAccents = (text: string) => (/[\u0080-\uffff]/.test(text) ? text.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : text);
+
 function toWords(text: string): string[] {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+  return withoutAccents(text.toLowerCase())
     .split(/[^a-z0-9%]+/)
     .filter((word) => word && !FILLER.has(word))
     .map(singular);
@@ -154,6 +181,9 @@ function toFoodWords(name: string): string[] {
   return words.some((word) => EATEN_COOKED.has(word)) ? words.map((word) => (word === 'raw' ? UNCOOKED : word)) : words;
 }
 
+const namesEverydayForm = (words: readonly string[]) =>
+  words.some((word, index) => GENERIC.has(word) && !(word === 'whole' && WHOLE_KINDS.has(words[index + 1] ?? '')));
+
 interface Query {
   words: string[];
   /** Added to complete matches of a translated query: USDA's own name for the food should win. */
@@ -164,7 +194,8 @@ interface Query {
 function toQueries(query: string): Query[] {
   const typed = [...new Set(toWords(query))];
   if (typed.length === 0) return [];
-  const translated = typed.flatMap((word) => toWords(SYNONYMS[word] ?? word));
+  const synonym = (word: string) => (typed.length === 1 ? ON_ITS_OWN[word] : undefined) ?? SYNONYMS[word] ?? word;
+  const translated = typed.flatMap((word) => toWords(synonym(word)));
   const asTyped: Query = { words: typed, bonus: 0 };
   if (translated.join() === typed.join()) return [asTyped];
   return [asTyped, { words: [...new Set(translated)], bonus: 1 }];
@@ -186,7 +217,7 @@ function partCoverage(queryWords: readonly string[], part: readonly string[]): n
   return matched.reduce((sum, value) => sum + value, 0) / part.length;
 }
 
-function score({ words: queryWords, bonus }: Query, { leadingParts, words }: IndexedFood): number {
+function score({ words: queryWords, bonus }: Query, { leadingParts, words, isGeneric }: IndexedFood): number {
   const matches = queryWords.map((queryWord) => wordScore(queryWord, words));
   const matched = matches.filter((value) => value > 0).length;
   if (matched === 0) return 0;
@@ -197,7 +228,8 @@ function score({ words: queryWords, bonus }: Query, { leadingParts, words }: Ind
   const leading = Math.max(first, second * 0.9);
   const unmentioned = words.filter((word) => !queryWords.includes(word) && !GENERIC.has(word) && !NEUTRAL.has(word));
   const unusual = unmentioned.filter((word) => UNUSUAL.has(word) || (word === UNCOOKED && !queryWords.includes('raw'))).length;
-  const generic = words.some((word) => GENERIC.has(word)) ? 0.1 : 0;
+  // A name with nothing more in it than what was typed is as plain as one that says so.
+  const generic = isGeneric || unmentioned.length === 0 ? 0.1 : 0;
   // Coverage dominates; words nobody asked for push composite dishes below the plain food.
   const distraction = Math.min(unmentioned.length, 10) * 0.08 + unusual * 0.2;
   return coverage * coverage * (quality + leading) + (coverage === 1 ? bonus : 0) + generic - distraction;
@@ -205,11 +237,13 @@ function score({ words: queryWords, bonus }: Query, { leadingParts, words }: Ind
 
 export function createCatalog(foods: readonly CatalogFood[]): FoodCatalog {
   const byId = new Map(foods.map((food) => [food.fdcId, food]));
-  const index: IndexedFood[] = foods.map((food) => ({
-    food,
-    leadingParts: food.name.split(',').slice(0, 2).map(toWords),
-    words: toFoodWords(food.name),
-  }));
+  /** Taking thousands of names apart takes a phone a moment, so that waits for the first search and does not hold up the start of the app. */
+  let index: IndexedFood[] | undefined;
+  const readNames = () =>
+    foods.map((food) => {
+      const words = toFoodWords(food.name);
+      return { food, leadingParts: food.name.split(',').slice(0, 2).map(toWords), words, isGeneric: namesEverydayForm(words) };
+    });
 
   return {
     findById: (fdcId) => byId.get(fdcId),
@@ -217,6 +251,7 @@ export function createCatalog(foods: readonly CatalogFood[]): FoodCatalog {
       const queries = toQueries(query);
       if (queries.length === 0) return [];
       const found = new Map<string, CatalogFood>();
+      index ??= readNames();
       index
         .map((entry) => ({ food: entry.food, score: Math.max(...queries.map((candidate) => score(candidate, entry))) }))
         .filter((result) => result.score > 0.1)

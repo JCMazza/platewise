@@ -1,7 +1,12 @@
 // Compiles raw FoodData Central records into the compact catalogue that both the
-// API and the app ship with. Accepts search pages (./raw/*.json) and, via
-// `node build.mjs <file.json> ...`, the full JSON downloads from
-// https://fdc.nal.usda.gov/download-datasets
+// API and the app ship with. Accepts search pages (./raw/*.json) and the full JSON
+// downloads from https://fdc.nal.usda.gov/download-datasets
+//
+// The bundled catalogue is the survey list of October 2024, unpacked from
+// FoodData_Central_survey_food_json_2024-10-31.zip, and the ingredients that
+// `node fetch.mjs` saves. Of two foods with the same name the first file wins:
+//
+//   node tools/catalog/build.mjs <folder>/surveyDownload.json tools/catalog/raw/ingredients.json
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 

@@ -15,7 +15,7 @@ import { LogAgainRow } from './log-again-row';
 /** How long the typing has to pause before a screen reader is told what was found. Any sooner and it would talk over the keys. */
 const PAUSE_MS = 700;
 /** The size of the food list that comes with the app, in round numbers. Named, so that nobody takes it for every food there is. */
-const FOODS_KNOWN = 2100;
+const FOODS_KNOWN = 5600;
 
 /** Says what one tap adds. */
 function describeDefault(food: CatalogFood, hideNumbers: boolean): string {
@@ -84,7 +84,7 @@ export function SearchScreen() {
         labelHidden
         leading="search"
         placeholder="Banana, fried egg"
-        hint={isBlank ? `Works offline. A starter set of about ${formatCount(FOODS_KNOWN, 'food')}.` : undefined}
+        hint={isBlank ? `Works offline. About ${formatCount(FOODS_KNOWN, 'food')}.` : undefined}
         value={query}
         onChangeText={setQuery}
         autoFocus

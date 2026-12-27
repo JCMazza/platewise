@@ -102,7 +102,7 @@ What the app stores and what it sends is written down in [docs/privacy-policy.md
 
 ## Food data
 
-- **USDA FoodData Central** (public domain) is bundled for offline search. The bundle is a starter set. `tools/catalog/build.mjs` also accepts the full JSON downloads from <https://fdc.nal.usda.gov/download-datasets>.
+- **USDA FoodData Central** (public domain) is bundled for offline search: the whole survey list of October 2024 (FNDDS 2021–2023), which is what people in the United States say they eat, and about 200 plain ingredients it does not have, such as raw fish. That makes about 5,600 foods, and still not every food there is. `tools/catalog/build.mjs` builds the bundle from the JSON downloads on <https://fdc.nal.usda.gov/download-datasets> and says how.
 - **Open Food Facts** (Open Database License) is queried from the phone for barcodes. Its attribution on the About screen has to stay.
 
 ## If this became a real product

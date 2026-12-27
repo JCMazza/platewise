@@ -60,12 +60,12 @@ describe('searching', () => {
     await openApp(ADULT);
     await press('Log food');
     await press(/^Search foods/);
-    const hint = await screen.findByText(/^Works offline\. A starter set of about \S+ foods\.$/);
+    const hint = await screen.findByText(/^Works offline\. About \S+ foods\.$/);
     expect(screen.queryByText('Foods')).toBeNull();
 
     const catalogue = JSON.parse(readFileSync(resolve(__dirname, '../../../packages/core/src/catalog/usda.data.json'), 'utf8')) as unknown[];
     const inHundreds = Math.round(catalogue.length / 100) * 100;
-    expect(hint).toHaveTextContent(new RegExp(` about ${inHundreds.toLocaleString()} foods`));
+    expect(hint).toHaveTextContent(new RegExp(` About ${inHundreds.toLocaleString()} foods`));
   });
 
   it('offers to enter a food that it does not know, and says nothing of AI to somebody who has not allowed it', async () => {
