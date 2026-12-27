@@ -76,7 +76,7 @@ Each file is one journey. It wipes the data of the app first, so it begins like 
 
 | File | Journey |
 | --- | --- |
-| `first-start` | The welcome screen, the privacy notes and back, the age question, the empty diary. |
+| `first-start` | The welcome screen, the privacy notes and back, the age question, the empty diary, and the open-source licences with the text of one. |
 | `log-without-ai` | Search a food and add it, enter one by hand, and find both in the diary with the right total. |
 | `log-with-ai` | The question before AI is used, a described meal whose estimates are typed over, then the camera with the question Android asks, and a photo. |
 | `unfinished-meal` | A meal, or changes to one, that nobody saved: they wait in the diary, also after the app was closed, and can be opened, added to, kept or discarded. |

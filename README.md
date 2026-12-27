@@ -74,6 +74,7 @@ apps/api         Hono server: the only place that talks to an AI provider
 apps/mobile      Expo app: screens, on-device diary, camera, barcode lookup
 e2e              End-to-end tests: the server as a process, and the app on an emulator
 tools/catalog    Builds the bundled food catalogue from USDA FoodData Central
+tools/licenses   Writes the list of open-source licences that the app shows
 docs             Screenshots and the privacy notes
 ```
 
@@ -115,7 +116,7 @@ What the app stores and what it sends is written down in [docs/privacy-policy.md
 - [ ] Have the privacy notes reviewed by a lawyer, publish them at a public address, and fill in the store privacy forms: photos, text and the foods of a corrected meal go to your server and to Anthropic. Google's ML Kit, which reads barcodes on Android, collects device and usage data that belongs in the Play Data safety form.
 - [ ] Complete the Google Play health apps declaration, and set the 18+ audience in both stores.
 - [ ] Have the safety texts and calorie limits reviewed by a dietitian.
-- [ ] Add a page to the app with the licences of the open-source parts it is built from.
+- [x] Add a page to the app with the licences of the open-source parts it is built from. It opens from the About screen. `tools/licenses/build.mjs` writes its list from the installed packages, and a test fails when that is out of date.
 - [ ] Choose your own name, bundle identifiers and icon.
 
 ## Not built yet

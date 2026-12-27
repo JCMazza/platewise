@@ -2,8 +2,7 @@ import { useRouter } from 'expo-router';
 import { Linking, StyleSheet, View } from 'react-native';
 import { useDialog } from '@/ui/dialog';
 import { Icon, type IconName } from '@/ui/icon';
-import { Card, Divider, IconTile, ListCard, ListRow, Row, Screen, Section, SmallPrint } from '@/ui/layout';
-import { SYMBOL_FONT } from '@/ui/symbol-font';
+import { Card, Divider, IconTile, ListCard, ListRow, Row, Screen, Section } from '@/ui/layout';
 import { AppText } from '@/ui/text';
 import { space } from '@/ui/theme';
 
@@ -97,13 +96,14 @@ export function AboutScreen() {
           chevron
           onPress={() => router.navigate('/privacy')}
         />
+        <ListRow
+          title="Open-source licenses"
+          detail="The software this app is built with"
+          leading={<IconTile icon="document" />}
+          chevron
+          onPress={() => router.navigate('/licenses')}
+        />
       </ListCard>
-
-      <SmallPrint>
-        Typefaces: Instrument Serif and Instrument Sans, SIL Open Font License.
-        {/* An iPhone brings its own symbols. */}
-        {SYMBOL_FONT ? ' Symbols: Material Symbols, Apache License 2.0.' : ''}
-      </SmallPrint>
     </Screen>
   );
 }

@@ -23,6 +23,12 @@ describe('before the age question', () => {
     expect(screen.queryByText('Hide numbers')).toBeNull();
   });
 
+  it('keeps the page with the open-source licences behind the question as well', async () => {
+    await openApp({}, '/licenses');
+    expect(await screen.findByLabelText('How old are you?')).toBeOnTheScreen();
+    expect(screen.queryByText(/open-source/)).toBeNull();
+  });
+
   it('opens the privacy notes from the welcome screen and comes back', async () => {
     await openApp({});
     await fireEvent.press(await screen.findByRole('link', { name: /Privacy$/ }));

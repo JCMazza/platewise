@@ -8,8 +8,10 @@ import { DiaryDayProvider } from '@/features/diary/diary-day';
 import { DialogProvider } from '@/ui/dialog';
 import { cameraColors, fonts, useColors, useIsDark } from '@/ui/theme';
 
-/** How far the title of a screen may grow with the text size of the phone. The longest still fits beside the arrow back on a phone of 320 points. */
+/** How far the title of a screen may grow with the text size of the phone. It still fits beside the arrow back on a phone of 320 points. */
 const TITLE_LIMIT = 1.4;
+/** The same for the one title that is longer than all the others. */
+const LONG_TITLE_LIMIT = 1.3;
 
 export function AppNavigator() {
   const colors = useColors();
@@ -22,8 +24,11 @@ export function AppNavigator() {
     colors: { ...base.colors, primary: colors.primary, background: colors.background, card: colors.background, text: colors.text, border: colors.border },
   };
   // Android enlarges the title and cuts off what does not fit. An iPhone draws it in the same size whatever the text size is.
-  const titleScale = process.env.EXPO_OS === 'android' ? Math.min(1, TITLE_LIMIT / fontScale) : 1;
-  const headerTitleStyle = { fontFamily: fonts.semibold, fontSize: 17 * titleScale };
+  const titleStyle = (limit: number) => {
+    const titleScale = process.env.EXPO_OS === 'android' ? Math.min(1, limit / fontScale) : 1;
+    return { fontFamily: fonts.semibold, fontSize: 17 * titleScale };
+  };
+  const headerTitleStyle = titleStyle(TITLE_LIMIT);
 
   // While a screen opens or closes, Android shows the window behind the app for a few frames. That window has the grey of
   // the system theme until it is painted like the page. If that fails it stays grey, which is no reason to stop anything.
@@ -79,6 +84,7 @@ export function AppNavigator() {
               <Stack.Screen name="consent" options={{ title: 'AI analysis' }} />
               <Stack.Screen name="target" options={{ title: 'Daily target' }} />
               <Stack.Screen name="about" options={{ title: 'How it works' }} />
+              <Stack.Screen name="licenses" options={{ title: 'Open-source licenses', headerTitleStyle: titleStyle(LONG_TITLE_LIMIT) }} />
               {/* The phone has just moved the whole app into view, and the next screen follows at once. Two movements are enough. */}
               <Stack.Screen name="handle-share" options={{ headerShown: false, animation: 'none' }} />
             </Stack.Protected>

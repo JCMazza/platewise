@@ -19,6 +19,10 @@ import {
 
 const AGE_HINT = 'Your answer stays on this phone.';
 const AGE_PROBLEM = 'Enter your age in years';
+/** The row on “How it works” that leads to the licences. */
+const LICENSES = 'Open-source licenses, The software this app is built with';
+/** One of the packages there, by what a screen reader calls it. Its version changes with every update. */
+const TYPEFACE = /^@expo-google-fonts\/instrument-sans, MIT License and SIL Open Font License 1\.1, version [\d.]+$/;
 
 describe('the first start', () => {
   const app = journey('first-start', { start: 'welcome' });
@@ -105,6 +109,31 @@ describe('the first start', () => {
       control('Settings', { selected: true }),
     ]);
     await shot('settings');
+  });
+
+  it('names the open-source software it is built with, and shows a licence when it is tapped', async () => {
+    const { device, shot } = app;
+    await device.tap(SETTINGS.about);
+    await device.waitFor('The range shows how unsure the amount is.');
+    await device.scrollAndTap(LICENSES);
+    await device.waitForAll([
+      'Open-source licenses',
+      'Platewise is built from these open-source packages. Tap one to read its license. Not every library inside them is listed.',
+      TYPEFACE,
+      absent(LICENSES),
+    ]);
+
+    const notice = 'Copyright (c) 2020 Expo';
+    await device.tap(TYPEFACE);
+    await device.waitFor(notice);
+    await shot('licenses');
+    await device.tap(TYPEFACE);
+    await device.waitForAll([TYPEFACE, absent(notice)]);
+
+    await device.tap(UP);
+    await device.waitFor(LICENSES);
+    await device.tap(UP);
+    await device.waitForAll([targetRow(), control('Settings', { selected: true })]);
   });
 
   it('follows a link from outside to a screen of the app, now that the question is answered', async () => {

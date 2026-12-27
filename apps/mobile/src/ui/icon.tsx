@@ -16,6 +16,7 @@ export const ICONS = {
   close: { ios: 'xmark', android: 'close', glyph: 0xe5cd },
   describe: { ios: 'text.bubble', android: 'chat', glyph: 0xe0b7 },
   diary: { ios: 'fork.knife', android: 'restaurant', glyph: 0xe56c },
+  document: { ios: 'doc.text', android: 'description', glyph: 0xe873 },
   down: { ios: 'chevron.down', android: 'keyboard_arrow_down', glyph: 0xe313 },
   export: { ios: 'square.and.arrow.up', android: 'ios_share', glyph: 0xe6b8 },
   external: { ios: 'arrow.up.right', android: 'arrow_outward', glyph: 0xf8ce },

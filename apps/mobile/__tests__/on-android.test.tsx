@@ -150,6 +150,12 @@ describe('the title of a screen', () => {
     await openApp(CONSENTED, '/capture');
     expect(await screen.findByText('Photo or video')).toHaveStyle({ fontSize });
   });
+
+  it('grows less when it is longer than the others', async () => {
+    Dimensions.set({ window: { ...WINDOW, fontScale: 2 }, screen: Dimensions.get('screen') });
+    await openApp(CONSENTED, '/licenses');
+    expect(await screen.findByText('Open-source licenses')).toHaveStyle({ fontSize: 17 * (1.3 / 2) });
+  });
 });
 
 // The switch of Android has a thumb that is larger than its track, and nearly white on a white card.
