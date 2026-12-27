@@ -1,5 +1,5 @@
 import { addDays, toDay, type FoodItem, type MealDraft } from '@platewise/core';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { AccessibilityInfo, StyleSheet, type ViewStyle } from 'react-native';
 import type { Settings } from '@/data/settings-repository';
 import { hasUnsavedWork } from '@/features/draft/draft-store';
@@ -91,6 +91,61 @@ describe('the amount of a food', () => {
     await type('Amount (g)', '62,5');
     expect(screen.getByRole('button', { name: 'Rice, 63 g · 81 kcal' })).toBeOnTheScreen();
     expect(screen.getByLabelText('Amount (g)')).toHaveDisplayValue('62,5');
+  });
+
+  it('is asked for again when it can be read in two ways, until one of them is typed', async () => {
+    await openMeal();
+    await press(/^Rice, about 100 g/);
+    for (const text of ['7', '70', '70.', '70.1', '70.12', '70.125']) await type('Amount (g)', text);
+    expect(screen.getByText('Enter 70125 or 70.13')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Rice, 100 g · 130 kcal' })).toBeOnTheScreen();
+
+    await fireEvent(screen.getByLabelText('Amount (g)'), 'blur');
+    expect(screen.getByLabelText('Amount (g)')).toHaveDisplayValue('70.125');
+    expect(screen.getByText('Enter 70125 or 70.13')).toBeOnTheScreen();
+
+    await type('Amount (g)', '70.13');
+    expect(screen.queryByText(/^Enter /)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Rice, 70 g · 91 kcal' })).toBeOnTheScreen();
+  });
+
+  // The keys on the way to “1,234” give 1.23, a thousandth of what the app itself writes that way.
+  it('holds the meal back as long as it is asked for, and leaves nothing of an answer that never came', async () => {
+    const { meals } = await openMeal();
+    const save = () => screen.getByRole('button', { name: 'Save changes' });
+    const typeKeys = async () => {
+      for (const text of ['1', '1,', '1,2', '1,23', '1,234']) await type('Amount (g)', text);
+    };
+    await press(/^Rice, about 100 g/);
+    await typeKeys();
+    await fireEvent(screen.getByLabelText('Amount (g)'), 'blur');
+    expect(save()).toBeDisabled();
+
+    await type('Amount (g)', '1234');
+    expect(save()).toBeEnabled();
+    await type('Amount (g)', '90');
+    await fireEvent(screen.getByLabelText('Amount (g)'), 'blur');
+
+    // The field is gone with the editor, and its question too.
+    await typeKeys();
+    await press('Rice, 90 g · 117 kcal');
+    expect(screen.queryByLabelText('Amount (g)')).toBeNull();
+    expect(save()).toBeEnabled();
+    await press('Save changes');
+    await waitUntilGone('Save changes');
+    expect(await meals.all()).toMatchObject([{ items: [{ name: 'Rice', grams: { likely: 90 } }, { name: 'Chicken' }] }]);
+  });
+
+  // Jest lays nothing out. The phone lines the row up along its upper edge, so what comes up below the field moves nothing beside it.
+  it('has its buttons level with its field, also while the field says something below itself', async () => {
+    await openMeal();
+    await press(/^Rice, about 100 g/);
+    let row = screen.getByLabelText('Amount (g)').parent!;
+    while (!within(row).queryByRole('button', { name: '10 grams more' })) row = row.parent!;
+    expect(row).toHaveStyle({ flexDirection: 'row', alignItems: 'flex-start' });
+    // The name of the field is above all of the row. Inside it would push the field down and not the buttons.
+    expect(within(row).queryByText('Amount (g)')).toBeNull();
+    expect(screen.getByText('Amount (g)')).toBeOnTheScreen();
   });
 
   it('leaves its field where it is while it is typed, though the ranges above it are over with the first digit', async () => {
@@ -265,6 +320,34 @@ describe('the weight of a food that was entered without one', () => {
     expect(screen.getByLabelText(WEIGHT)).toHaveDisplayValue('');
   });
 
+  it('stays unknown and is asked for again when it can be read in two ways', async () => {
+    await openPie();
+    for (const text of ['7', '70', '70.', '70.1', '70.12', '70.125']) await type(WEIGHT, text);
+    expect(screen.getByRole('button', { name: 'Pie, 1 portion · 412 kcal' })).toBeOnTheScreen();
+    expect(screen.getByText('Enter 70125 or 70.13')).toBeOnTheScreen();
+    expect(screen.queryByText('The values you entered stay the same.')).toBeNull();
+
+    // The field is still there after the typing, and so is what it asks.
+    await fireEvent(screen.getByLabelText(WEIGHT), 'endEditing');
+    expect(screen.getByLabelText(WEIGHT)).toHaveDisplayValue('70.125');
+    expect(screen.getByText('Enter 70125 or 70.13')).toBeOnTheScreen();
+
+    await type(WEIGHT, '70.13');
+    expect(screen.queryByText(/^Enter /)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pie, 70 g · 412 kcal' })).toBeOnTheScreen();
+  });
+
+  it('is asked for in place of a text that is no number, but not on the way to one', async () => {
+    await openPie();
+    await type(WEIGHT, 'a lot');
+    expect(screen.getByText('Please enter a number')).toBeOnTheScreen();
+    await type(WEIGHT, '.');
+    expect(screen.queryByText('Please enter a number')).toBeNull();
+    expect(screen.getByText('The values you entered stay the same.')).toBeOnTheScreen();
+    await fireEvent(screen.getByLabelText(WEIGHT), 'endEditing');
+    expect(screen.getByText('Please enter a number')).toBeOnTheScreen();
+  });
+
   it('gives way to the amount when a button changes that', async () => {
     await openPie();
     await type(WEIGHT, '180');
@@ -397,6 +480,19 @@ describe('the foods of a meal', () => {
     expect(screen.getByRole('button', { name: /^Fried rice, about 100 g · 163 kcal/ })).toBeOnTheScreen();
     // The value no longer comes from where it came from before, and the screen says so.
     expect(screen.getByText('Entered by you')).toBeOnTheScreen();
+  });
+
+  it('asks again for a value that can be read in two ways', async () => {
+    await openMeal();
+    await press(/^Rice, about 100 g/);
+    await press('Change calories and macros');
+    await type('Calories (kcal)', '1,234');
+    expect(screen.getByText('Enter 1234 or 1,23')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Rice, about 100 g · 130 kcal/ })).toBeOnTheScreen();
+
+    await type('Calories (kcal)', '1234');
+    expect(screen.queryByText(/^Enter /)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Rice, about 100 g · 1.234 kcal/ })).toBeOnTheScreen();
   });
 });
 

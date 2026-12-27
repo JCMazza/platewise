@@ -11,7 +11,7 @@ import { useToday } from '@/features/diary/use-today';
 import { draftTitle, hasUnsavedWork, isBlank, MAX_TITLE_LENGTH, renewBlank, type Draft, type DraftState } from '@/features/draft/draft-store';
 import { SLOT_LABEL } from '@/features/draft/slots';
 import { useDraft, useServices } from '@/services/app-services';
-import { Button, Chip, ChipRow, Choice, Field, IconButton } from '@/ui/controls';
+import { Button, Chip, ChipRow, Choice, Field, FieldProblems, IconButton } from '@/ui/controls';
 import { useDialog } from '@/ui/dialog';
 import { formatCount, formatDay } from '@/ui/format';
 import { haptic } from '@/ui/haptics';
@@ -50,6 +50,8 @@ export function ReviewScreen() {
   /** Where in the diary the meal is since it was saved here. */
   const savedDay = useRef<Day>(undefined);
   const hasItems = draft.items.length > 0;
+  /** How many fields ask for another number. Until they have one, the meal is not what was typed. */
+  const [problems, setProblems] = useState(0);
   const picture = draft.previewUri ?? (photo ? media.photoUri(photo) : undefined);
 
   // With its meal gone, this screen has nothing left to do. Somebody who has opened another one by then is left alone there,
@@ -125,7 +127,7 @@ export function ReviewScreen() {
           <Button
             label={mealId ? 'Save changes' : 'Add to diary'}
             icon="check"
-            disabled={!hasItems || isBusy || leaving === 'deleting'}
+            disabled={!hasItems || isBusy || leaving === 'deleting' || problems > 0}
             busy={leaving === 'saving'}
             onPress={saveOrAsk}
           />
@@ -152,7 +154,9 @@ export function ReviewScreen() {
               <NutritionSummary total={totalNutrients(draft.items)} range={totalKcal(draft.items)} />
             </Card>
           )}
-          <Foods items={draft.items} isLocked={isLocked} takesFoods={takesFoods} />
+          <FieldProblems value={setProblems}>
+            <Foods items={draft.items} isLocked={isLocked} takesFoods={takesFoods} />
+          </FieldProblems>
           <Section title="Adjust">
             <View style={styles.stack}>
               {picture || HIDES_OIL.has(draft.origin) ? <CookingOil items={draft.items} isLocked={isLocked} hasPicture={picture !== undefined} /> : null}

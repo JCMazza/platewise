@@ -1,6 +1,6 @@
 import { manualTarget, suggestTarget, toDay, type BodyProfile } from '@platewise/core';
 import { defaultScheduler, notifyManager } from '@tanstack/react-query';
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { AccessibilityInfo, DeviceEventEmitter } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 import { palettes } from '@/ui/theme';
@@ -247,6 +247,75 @@ describe('what is said about a suggestion', () => {
   });
 });
 
+// “70.125” may be 70 kg or 70 tonnes. The form does not guess, and the field itself says what to enter.
+describe('a height or a weight that cannot be read', () => {
+  it.each([
+    ['kg, cm', 'Weight (kg)', '70.125', 'Enter 70125 or 70.13', '70.13'],
+    ['lb, ft', 'Weight (lb)', '15.435', 'Enter 15435 or 15.44', '154.35'],
+    ['lb, ft', 'Height, inches', '8,875', 'Enter 8875 or 8,88', '8,88'],
+  ])('is asked for again below its field when there are two ways to read it: %s, %s', async (units, field, text, message, answer) => {
+    await openApp({ ...ADULT, profile: PROFILE }, '/target');
+    await choose(units);
+    expect(screen.getByRole('button', { name: USE_2010 })).toBeEnabled();
+
+    await type(field, text);
+    expect(screen.getByText(message)).toBeOnTheScreen();
+    expect(screen.getByLabelText(field)).toHaveProp('accessibilityHint', message);
+    expect(screen.queryByText('Suggested target')).toBeNull();
+    // The notice for numbers that are out of range has nothing to add.
+    expect(screen.queryByText(CHECK_DETAILS)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Use this target' })).toBeDisabled();
+
+    await type(field, answer);
+    expect(screen.queryByText(/^Enter /)).toBeNull();
+    expect(screen.getByRole('button', { name: USE_2010 })).toBeEnabled();
+  });
+
+  // A height in meters is the likely reason. The form would take neither 1755 nor 1.76 centimeters.
+  it.each([
+    ['Height (cm)', '1.755', '175'],
+    ['Age', '25.125', '34'],
+  ])('is not asked for in two ways that are both wrong: %s', async (field, text, answer) => {
+    await openApp({ ...ADULT, profile: PROFILE }, '/target');
+    await type(field, text);
+    expect(screen.queryByText(/^Enter /)).toBeNull();
+    expect(screen.getByText(CHECK_DETAILS)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Use this target' })).toBeDisabled();
+
+    await type(field, answer);
+    expect(screen.queryByText(CHECK_DETAILS)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Use .* a day$/ })).toBeEnabled();
+  });
+
+  it('is left alone while it may still become a number, and asked for once its field is left', async () => {
+    await openApp({ ...ADULT, profile: PROFILE }, '/target');
+    await type('Weight (kg)', '.');
+    expect(screen.queryByText('Please enter a number')).toBeNull();
+    // Somebody types in the other field by then, and not in this one.
+    await fireEvent(screen.getByLabelText('Weight (kg)'), 'blur');
+    expect(screen.getByText('Please enter a number')).toBeOnTheScreen();
+    await type('Height (cm)', '180');
+    expect(screen.getByText('Please enter a number')).toBeOnTheScreen();
+
+    await type('Weight (kg)', '70');
+    expect(screen.queryByText('Please enter a number')).toBeNull();
+    // An empty field is no wrong answer, only none.
+    await type('Weight (kg)', '');
+    await fireEvent(screen.getByLabelText('Weight (kg)'), 'blur');
+    expect(screen.queryByText('Please enter a number')).toBeNull();
+  });
+
+  // Jest lays nothing out. Two fields in a row stand on its lower edge, where words below one of them would push the other one down.
+  it('does not move the field beside it', async () => {
+    await openApp({ ...ADULT, profile: PROFILE }, '/target');
+    const row = (await screen.findByLabelText('Weight (kg)')).parent!.parent!.parent!.parent!;
+    expect(within(row).getByLabelText('Age')).toBeOnTheScreen();
+    expect(row).toHaveStyle({ flexDirection: 'row', alignItems: 'flex-end' });
+    await type('Weight (kg)', '70.125');
+    expect(row).toHaveStyle({ flexDirection: 'row', alignItems: 'flex-start' });
+  });
+});
+
 describe('the texts of the screen', () => {
   it('leave no word alone on the last line', async () => {
     const profile: BodyProfile = { age: 70, sex: 'female', heightCm: 150, weightKg: 40, activity: 'low', goal: 'lose' };
@@ -459,6 +528,44 @@ describe('a typed number that cannot be a target', () => {
       expectProblem(null);
     }
     expect(screen.getByRole('button', { name: USE_2200 })).toBeEnabled();
+  });
+
+  // “2,225” could be 2.225 as well, but never as a target. So only the other way to read it is worth typing.
+  it('is asked for without its sign when that could stand for decimals', async () => {
+    await openForm();
+    for (const text of ['2', '2,', '2,2', '2,22']) {
+      await type(FIELD, text);
+      expectProblem(null);
+    }
+    await type(FIELD, '2,225');
+    expectProblem(/^Enter 2225$/);
+    expect(screen.getByRole('button', { name: 'Use this target' })).toBeDisabled();
+
+    await type(FIELD, '2225');
+    expectProblem(null);
+    expect(screen.getByRole('button', { name: /^Use 2.225 kcal a day$/ })).toBeEnabled();
+  });
+
+  it('is not asked for in a way that would then be too low', async () => {
+    await openForm();
+    await type(FIELD, '1,234');
+    expectProblem(TOO_LOW);
+    await choose('Suggest one');
+    await choose('Female');
+    await choose('I have a number');
+    expectProblem(/^Enter 1234$/);
+  });
+
+  it('is asked for in place of a text that is none, but not of an empty field', async () => {
+    await openForm();
+    await type(FIELD, '.');
+    expect(screen.queryByText('Please enter a number')).toBeNull();
+    await fireEvent(screen.getByLabelText(FIELD), 'blur');
+    expect(screen.getByText('Please enter a number')).toBeOnTheScreen();
+    await type(FIELD, '');
+    await fireEvent(screen.getByLabelText(FIELD), 'blur');
+    expect(screen.queryByText('Please enter a number')).toBeNull();
+    expect(screen.getByText(HINT)).toBeOnTheScreen();
   });
 });
 
@@ -695,6 +802,15 @@ describe('what a screen reader is told about the answer', () => {
     await fireEvent(screen.getByLabelText('Calories a day (kcal)'), 'blur');
     await pause(1000);
     expect(announce.mock.calls).toEqual([[expect.stringMatching(/^Enter 1.500\skcal or more\./)]]);
+  });
+
+  it('which number is meant, and nothing more on top of that', async () => {
+    await openApp({ ...ADULT, profile: PROFILE }, '/target');
+    await type('Weight (kg)', '70.125');
+    expect(announce.mock.calls).toEqual([['Enter 70125 or 70.13']]);
+    // The request to check the details would come in the middle of it, and say less.
+    await pause(1000);
+    expect(announce).toHaveBeenCalledTimes(1);
   });
 
   it('nothing about a number that was fine until the target was removed', async () => {

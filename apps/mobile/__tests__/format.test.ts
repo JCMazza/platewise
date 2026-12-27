@@ -1,5 +1,6 @@
 import { exactly, type Day } from '@platewise/core';
 import {
+  amountProblem,
   describeAmount,
   describeSource,
   formatCount,
@@ -184,6 +185,18 @@ describe('describeSource', () => {
   });
 });
 
+/** Where the digits of other scripts begin that a phone may type a number in. */
+const SCRIPTS = [
+  ['Arabic', 0x660],
+  ['Persian', 0x6f0],
+  ['Devanagari', 0x966],
+  ['Bengali', 0x9e6],
+  ['Thai', 0xe50],
+  ['wide', 0xff10],
+] as const;
+/** The same number as such a phone types it. */
+const inDigitsFrom = (zero: number, text: string) => text.replace(/\d/g, (digit) => String.fromCharCode(zero + Number(digit)));
+
 describe('parseAmount', () => {
   it.each([
     [',5', 0.5],
@@ -193,34 +206,93 @@ describe('parseAmount', () => {
     ['1,20', 1.2],
     ['0,125', 0.125],
     ['1234.567', 1234.567],
-    // Three digits behind either sign are a group of thousands. The app writes such numbers itself, and nobody means a thousandth of a gram.
+    // Three digits behind either sign are a group of thousands when the last one is a 0. The app writes such numbers itself, and nobody
+    // ends a decimal number with a 0.
     ['1,200', 1200],
     ['1.200', 1200],
     ['12,500', 12_500],
+    ['1.230', 1230],
+    ['100,000', 100_000],
+    // So are two groups and more, whatever their last digit is: no number has two decimal signs.
     ['1,234,567', 1_234_567],
   ])('reads %j as %d', (text, value) => {
     expect(parseAmount(text)).toBe(value);
   });
 
-  it.each([
-    ['Arabic', 0x660],
-    ['Persian', 0x6f0],
-    ['Devanagari', 0x966],
-    ['Bengali', 0x9e6],
-    ['Thai', 0xe50],
-    ['wide', 0xff10],
-  ])('reads a number typed in %s digits', (_, zero) => {
-    const typed = (text: string) => text.replace(/\d/g, (digit) => String.fromCharCode(zero + Number(digit)));
-    expect(parseAmount(typed('9876543210'))).toBe(9_876_543_210);
-    expect(parseAmount(typed('1,200'))).toBe(1200);
-    expect(parseAmount(typed('2.5'))).toBe(2.5);
+  // What a kitchen scale shows, or a thousand times as much. The text does not say which.
+  it.each(['70.125', '70,125', '1,234', '1.125', '12.345', '1.001', '999,999', ' 1.234 '])('does not guess which of two numbers %j is', (text) => {
+    expect(parseAmount(text)).toBeUndefined();
+  });
+
+  it.each(SCRIPTS)('reads a number typed in %s digits', (_, zero) => {
+    expect(parseAmount(inDigitsFrom(zero, '9876543210'))).toBe(9_876_543_210);
+    expect(parseAmount(inDigitsFrom(zero, '1,200'))).toBe(1200);
+    expect(parseAmount(inDigitsFrom(zero, '2.5'))).toBe(2.5);
+    expect(parseAmount(inDigitsFrom(zero, '70.125'))).toBeUndefined();
   });
 
   it('knows the decimal sign that comes with Arabic digits', () => {
     expect(parseAmount('\u0662\u066b\u0665')).toBe(2.5);
+    // It can be the only sign on such a keyboard, as the point is on others, and leaves the same doubt: 70.125 and 1.200.
+    expect(parseAmount('\u0667\u0660\u066b\u0661\u0662\u0665')).toBeUndefined();
+    expect(parseAmount('\u0661\u066b\u0662\u0660\u0660')).toBe(1200);
   });
 
   it.each(['.', ',', '1e3', '+5', '1 000', '1,234.5', '1.234,5', '1.234,567', '1,2,3', 'Infinity', 'NaN', '0x10', '1/2'])('does not take %j for a number', (text) => {
     expect(parseAmount(text)).toBeUndefined();
+  });
+});
+
+describe('amountProblem', () => {
+  const NO_NUMBER = 'Please enter a number';
+
+  it.each([
+    ['70.125', 'Enter 70125 or 70.13'],
+    // With the sign that was typed: it is the one that this keyboard has.
+    ['70,125', 'Enter 70125 or 70,13'],
+    ['1,234', 'Enter 1234 or 1,23'],
+    [' 1.125 ', 'Enter 1125 or 1.13'],
+    // Half a hundredth goes up, also where a computer has only 1.00499… for it.
+    ['1.005', 'Enter 1005 or 1.01'],
+    ['2.196', 'Enter 2196 or 2.2'],
+    ['1.999', 'Enter 1999 or 2'],
+  ])('names both numbers that %j can stand for', (text, message) => {
+    expect(amountProblem(text)).toBe(message);
+    // The field holds a number that is a thousand times too high or too low by then, so nothing waits for the end of the typing.
+    expect(amountProblem(text, { isTyping: true })).toBe(message);
+  });
+
+  it('writes both so that there is no doubt about either once it is typed', () => {
+    for (let whole = 1001; whole < 1_000_000; whole += 98) {
+      const digits = String(whole);
+      const message = amountProblem(`${digits.slice(0, -3)}.${digits.slice(-3)}`) ?? '';
+      const [, thousands = '', decimal = ''] = /^Enter (\S+) or (\S+)$/.exec(message) ?? [];
+      expect(parseAmount(thousands)).toBe(whole);
+      expect(Math.abs((parseAmount(decimal) ?? NaN) - whole / 1000)).toBeLessThanOrEqual(0.005 + 1e-9);
+    }
+  });
+
+  it.each(SCRIPTS)('writes them in %s digits where the text has those', (_, zero) => {
+    expect(amountProblem(inDigitsFrom(zero, '70,125'))).toBe(`Enter ${inDigitsFrom(zero, '70125')} or ${inDigitsFrom(zero, '70,13')}`);
+  });
+
+  it('writes them with the decimal sign that comes with Arabic digits where the text has that', () => {
+    const typed = (text: string) => inDigitsFrom(0x660, text.replace('.', '\u066b'));
+    expect(amountProblem(typed('70.125'))).toBe(`Enter ${typed('70125')} or ${typed('70.13')}`);
+  });
+
+  it.each(['abc', '-5', '12 g', '1 000', '1,234.5', '1,234,'])('asks for a number where %j is none', (text) => {
+    expect(amountProblem(text)).toBe(NO_NUMBER);
+    expect(amountProblem(text, { isTyping: true })).toBe(NO_NUMBER);
+  });
+
+  it.each(['', '  ', '0', '12', '1,', '12.', ',5', '62,5', '1,200', '1,234,567', '0,125', '1234.567'])('has nothing to say about %j', (text) => {
+    expect(amountProblem(text)).toBeUndefined();
+  });
+
+  // It is on its way to “.5”.
+  it.each(['.', ',', '\u066b'])('leaves %j alone for as long as somebody is typing', (sign) => {
+    expect(amountProblem(sign, { isTyping: true })).toBeUndefined();
+    expect(amountProblem(sign)).toBe(NO_NUMBER);
   });
 });

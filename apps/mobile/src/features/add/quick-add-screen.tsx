@@ -5,7 +5,7 @@ import { useSettings } from '@/data/queries';
 import { customItem } from '@/features/draft/draft-store';
 import { useServices } from '@/services/app-services';
 import { Button, Field } from '@/ui/controls';
-import { parseAmount } from '@/ui/format';
+import { amountProblem, parseAmount } from '@/ui/format';
 import { Card, Screen, Section } from '@/ui/layout';
 import { AppText } from '@/ui/text';
 import { space } from '@/ui/theme';
@@ -38,10 +38,10 @@ export function QuickAddScreen() {
   const handled = useRef(false);
 
   const amount = (key: AmountKey) => (texts[key]?.trim() ? parseAmount(texts[key]) : undefined);
-  const invalid = AMOUNT_KEYS.filter((key) => texts[key]?.trim() && amount(key) === undefined);
+  const problem = (key: AmountKey) => amountProblem(texts[key] ?? '');
   const kcal = amount('kcal');
   const grams = amount('grams');
-  const canAdd = name.trim() !== '' && (hideNumbers || kcal !== undefined) && invalid.length === 0 && grams !== 0;
+  const canAdd = name.trim() !== '' && (hideNumbers || kcal !== undefined) && !AMOUNT_KEYS.some(problem) && grams !== 0;
 
   const add = () => {
     if (handled.current) return;
@@ -59,7 +59,7 @@ export function QuickAddScreen() {
       keyboardType="decimal-pad"
       value={texts[key] ?? ''}
       onChangeText={(text) => setTexts((current) => ({ ...current, [key]: text }))}
-      error={invalid.includes(key) ? 'Please enter a number' : undefined}
+      error={problem(key)}
     />
   );
 

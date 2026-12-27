@@ -13,7 +13,7 @@ describe('the age question', () => {
     expect(screen.queryByText('Enter your age in years')).toBeNull();
   });
 
-  it.each(['0', '121', 'abc'])('says what to enter for “%s” and keeps Continue disabled', async (answer) => {
+  it.each(['0', '121', 'abc', '25.125'])('says what to enter for “%s” and keeps Continue disabled', async (answer) => {
     const { settings } = await openApp({});
     await type('How old are you?', answer);
     expect(await screen.findByText('Enter your age in years')).toBeOnTheScreen();

@@ -1,4 +1,5 @@
-import { use, useEffect, useRef, useState, type ReactNode } from 'react';
+import { plainDigits } from '@platewise/core';
+import { createContext, use, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -12,7 +13,7 @@ import {
   type TextInputProps,
   type ViewInstance,
 } from 'react-native';
-import { parseAmount } from './format';
+import { amountProblem, parseAmount, readingsOf } from './format';
 import { haptic } from './haptics';
 import { Icon, type IconName } from './icon';
 import { TypingContext } from './page-scroll';
@@ -224,12 +225,18 @@ export function Segmented<Value extends string>({ label, options, value, onChang
   );
 }
 
+/**
+ * Counts the fields of a screen that show a problem. For a screen that cannot tell by itself what somebody has typed so far:
+ * it holds its button back as long as there is one.
+ */
+export const FieldProblems = createContext<Dispatch<SetStateAction<number>> | undefined>(undefined);
+
 interface FieldProps extends TextInputProps {
   label: string;
   hint?: string;
   /** Shown instead of the hint, in the colour for problems. */
   error?: string;
-  /** For a search box, where the placeholder already says what to type. The label is still spoken. */
+  /** For a search box, where the placeholder already says what to type, or when the label stands above a whole row. It is still spoken. */
   labelHidden?: boolean;
   leading?: IconName;
   /** Shows a button that empties the field while it holds text. */
@@ -280,6 +287,13 @@ export function Field({
   useEffect(() => {
     if (error) AccessibilityInfo.announceForAccessibility(error);
   }, [error]);
+  const countProblems = use(FieldProblems);
+  const hasProblem = Boolean(error);
+  useEffect(() => {
+    if (!hasProblem || !countProblems) return;
+    countProblems((count) => count + 1);
+    return () => countProblems((count) => count - 1);
+  }, [hasProblem, countProblems]);
   return (
     <View
       ref={area}
@@ -363,28 +377,41 @@ function FieldAction({ icon, label, onPress, disabled = false, busy = false }: F
 /**
  * A number that can also change from outside (a stepper, a portion chip). What the user is typing
  * stays on screen as typed until the value changes for another reason or the field loses focus.
+ * A number that the field cannot read stays without the focus too, with what to enter instead.
  */
 export function NumberField({
   value,
   onChange,
+  error,
   ...props
 }: { value: number; onChange: (value: number) => void } & Pick<FieldProps, 'label' | 'hint' | 'error' | 'labelHidden' | 'style'>) {
-  const [typed, setTyped] = useState<{ text: string; value: number }>();
+  const [typed, setTyped] = useState<{ text: string; value: number; before: number }>();
   // Once the value has changed for another reason, what was typed is over for good: coming back
   // to the old value later must show that value, not the old keystrokes.
   if (typed !== undefined && Math.abs(typed.value - value) >= 0.01) setTyped(undefined);
+  // The value is another one than what stands here then. The field has to say so, or nobody would know.
+  const problem = typed && amountProblem(typed.text, { isTyping: true });
   return (
     <Field
       {...props}
+      error={problem ?? error}
       keyboardType="decimal-pad"
       selectTextOnFocus
       value={typed ? typed.text : String(Math.round(value * 10) / 10)}
       onChangeText={(text) => {
-        const next = parseAmount(text);
-        setTyped({ text, value: next ?? value });
-        if (next !== undefined) onChange(next);
+        const before = typed ? typed.before : value;
+        const number = parseAmount(text);
+        // On the way to “1,234” the keys before the last one have given 1.23, which nobody meant. While the field asks which
+        // number it is, the one from before the typing counts again.
+        const next = number ?? (readingsOf(text) ? before : value);
+        setTyped({ text, value: next, before });
+        if (number !== undefined || next !== value) onChange(next);
       }}
-      onBlur={() => setTyped(undefined)}
+      onBlur={() => {
+        // The value would come up in place of a number that was not understood, as if that had been the answer. In a text
+        // without a digit there is no number to lose.
+        if (!problem || !/\d/.test(plainDigits(typed.text))) setTyped(undefined);
+      }}
     />
   );
 }

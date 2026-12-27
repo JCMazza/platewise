@@ -16,7 +16,7 @@ import { useSettings } from '@/data/queries';
 import { useIsTyping } from '@/features/settings/use-is-typing';
 import { useSaveSettings } from '@/features/settings/use-save-settings';
 import { Button, Choice, Field, Segmented } from '@/ui/controls';
-import { formatGrams, formatKcal, parseAmount } from '@/ui/format';
+import { amountProblem, formatGrams, formatKcal, parseAmount, readingsOf } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import { Card, Notice, Screen, Section, SmallPrint } from '@/ui/layout';
 import { AppText } from '@/ui/text';
@@ -47,6 +47,9 @@ const UNITS = [
   { value: 'metric', label: 'kg, cm' },
   { value: 'imperial', label: 'lb, ft' },
 ] as const;
+/** The fields of the form that take a number. */
+const NUMBERS = ['age', 'height', 'inches', 'weight'] as const;
+type NumberKey = (typeof NUMBERS)[number];
 
 const NOTES: Record<TargetNote, string> = {
   'raised-to-minimum': 'We raised this to the lowest amount we suggest without medical supervision.',
@@ -123,21 +126,37 @@ function CalculatedTarget({
 }) {
   const change = (next: Partial<BodyForm>) => setForm((current) => ({ ...current, ...next }));
   const isMetric = form.units === 'metric';
+  const [typedIn, setTypedIn] = useState<NumberKey>();
+  const problem = (key: NumberKey) => {
+    // Nobody is 1755 or 1.76 centimeters tall, or that old. So the two ways to read “1.755” are no help there, and the request
+    // to check the details is.
+    if ((key === 'age' || key === 'height') && readingsOf(form[key])) return undefined;
+    return amountProblem(form[key], { isTyping: key === typedIn });
+  };
+  const hasProblem = NUMBERS.some(problem);
   // `spoken` is for a label that only says enough next to its neighbour.
-  const field = (key: 'age' | 'height' | 'inches' | 'weight', label: string, spoken = label) => (
+  const field = (key: NumberKey, label: string, spoken = label) => (
     <View style={styles.cell}>
       <Field
         label={label}
         accessibilityLabel={spoken}
         keyboardType="decimal-pad"
         value={form[key]}
-        onChangeText={(text) => change({ [key]: text })}
+        onChangeText={(text) => {
+          setTypedIn(key);
+          change({ [key]: text });
+        }}
+        onBlur={() => setTypedIn(undefined)}
         maxLength={6}
+        error={problem(key)}
       />
     </View>
   );
+  const fields = [styles.fields, hasProblem && styles.fieldsWithMessage];
 
-  const isFilledIn = Boolean(form.age && form.height && form.weight && form.sex && form.activity && form.goal);
+  // A field that cannot be read says itself what to enter. The request to check all of them would say less, and a screen reader would
+  // break off the words of the field for it.
+  const isFilledIn = Boolean(form.age && form.height && form.weight && form.sex && form.activity && form.goal) && !hasProblem;
   useAnnounceOnIos(suggestion ? aboutADay(suggestion) : isFilledIn ? CHECK_DETAILS : undefined, form);
 
   return (
@@ -145,12 +164,12 @@ function CalculatedTarget({
       <Section title="About you">
         <Card style={styles.form}>
           <Segmented<Units> label="Units" options={UNITS} value={form.units} onChange={(units) => setForm((current) => withUnits(current, units))} />
-          <View style={styles.fields}>
+          <View style={fields}>
             {field('age', 'Age')}
             {field('weight', isMetric ? 'Weight (kg)' : 'Weight (lb)')}
           </View>
           {/* Height keeps its place when the units change: the inches appear next to it. */}
-          <View style={styles.fields}>
+          <View style={fields}>
             {field('height', isMetric ? 'Height (cm)' : 'Height (ft)')}
             {isMetric ? <View style={styles.cell} /> : field('inches', 'and (in)', 'Height, inches')}
           </View>
@@ -262,7 +281,7 @@ function ManualTarget({
         onBlur={() => setIsTyping(false)}
         maxLength={5}
         hint={`The lowest target we support is ${formatKcal(lowest)}. Going lower needs medical supervision.`}
-        error={target || isUnfinished ? undefined : whatToEnter(parseAmount(text), lowest)}
+        error={target || isUnfinished ? undefined : whatToEnter(text, lowest)}
       />
       {/* The diary compares the day with these three as well, so they are named before they are set. */}
       {target ? (
@@ -274,12 +293,17 @@ function ManualTarget({
   );
 }
 
-/** What to do about a number that cannot be a target. */
-function whatToEnter(kcal: number | undefined, lowest: number): string | undefined {
+/** What to do about a text that cannot be a target. */
+function whatToEnter(text: string, lowest: number): string | undefined {
+  // No target is as low as 2.23. So of the two ways to read “2,225” only the first is worth typing, if it is not too low or too high.
+  const thousands = readingsOf(text)?.thousands;
+  const kcal = parseAmount(thousands ?? text);
+  if (kcal === undefined) return amountProblem(text);
   // “2,20” is on its way to “2,200” and reads as 2.2 until then. Nobody means that, so it is not called too low.
-  if (kcal === undefined || !Number.isInteger(kcal)) return undefined;
+  if (!Number.isInteger(kcal)) return undefined;
   if (kcal < lowest) return `Enter ${formatKcal(lowest)} or more. Going lower needs medical supervision.`;
-  return `Enter ${formatKcal(MAXIMUM_KCAL)} or less. That is the highest target we support.`;
+  if (kcal > MAXIMUM_KCAL) return `Enter ${formatKcal(MAXIMUM_KCAL)} or less. That is the highest target we support.`;
+  return thousands && `Enter ${thousands}`;
 }
 
 const styles = StyleSheet.create({
@@ -287,6 +311,8 @@ const styles = StyleSheet.create({
   form: { gap: space.lg },
   // The boxes line up along their lower edge, also when a label needs two lines at a large text size.
   fields: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
+  // Along that edge a message under one field would push the other one down.
+  fieldsWithMessage: { alignItems: 'flex-start' },
   cell: { flex: 1 },
   suggestion: { gap: space.sm },
   suggestionHead: { gap: space.xs },

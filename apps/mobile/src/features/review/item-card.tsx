@@ -15,7 +15,7 @@ import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } f
 import { useSettings } from '@/data/queries';
 import { useServices } from '@/services/app-services';
 import { Button, Chip, ChipRow, Field, IconButton, NumberField } from '@/ui/controls';
-import { describeAmount, describeSource, formatGrams, formatKcal, formatKcalRange, parseAmount } from '@/ui/format';
+import { amountProblem, describeAmount, describeSource, formatGrams, formatKcal, formatKcalRange, parseAmount } from '@/ui/format';
 import { Icon } from '@/ui/icon';
 import { Badge, Card, Divider, Row } from '@/ui/layout';
 import { AppText } from '@/ui/text';
@@ -148,6 +148,7 @@ function ItemEditor({ item }: { item: FoodItem }) {
       {item.weightUnknown || isWeighing ? (
         <PortionWeight
           item={item}
+          isTyping={isWeighing}
           onChange={(weighed) => {
             setIsWeighing(true);
             updateItem(weighed);
@@ -155,15 +156,18 @@ function ItemEditor({ item }: { item: FoodItem }) {
           onDone={() => setIsWeighing(false)}
         />
       ) : (
-        <Row style={styles.stepper}>
-          <View style={styles.grow}>
-            <NumberField label="Amount (g)" value={grams} onChange={(value) => updateItem(withGrams(item, value))} />
-          </View>
-          <Row style={styles.steps}>
-            <IconButton variant="tonal" icon="remove" label={`${GRAM_STEP} grams less`} onPress={() => setAmount(withGrams(item, grams - GRAM_STEP))} />
-            <IconButton variant="tonal" icon="add" label={`${GRAM_STEP} grams more`} onPress={() => setAmount(withGrams(item, grams + GRAM_STEP))} />
+        <View style={styles.field}>
+          <AppText variant="label">Amount (g)</AppText>
+          <Row style={styles.stepper}>
+            <View style={styles.grow}>
+              <NumberField label="Amount (g)" labelHidden value={grams} onChange={(value) => updateItem(withGrams(item, value))} />
+            </View>
+            <Row style={styles.steps}>
+              <IconButton variant="tonal" icon="remove" label={`${GRAM_STEP} grams less`} onPress={() => setAmount(withGrams(item, grams - GRAM_STEP))} />
+              <IconButton variant="tonal" icon="add" label={`${GRAM_STEP} grams more`} onPress={() => setAmount(withGrams(item, grams + GRAM_STEP))} />
+            </Row>
           </Row>
-        </Row>
+        </View>
       )}
       <View style={styles.field}>
         <AppText variant="label">Portion</AppText>
@@ -213,12 +217,23 @@ function ItemEditor({ item }: { item: FoodItem }) {
  * For values entered without a weight. They stay the same whatever it is, so each digit counts at
  * once: the meal can be saved with the cursor still in the field, and that alone does not end the typing.
  */
-function PortionWeight({ item, onChange, onDone }: { item: FoodItem; onChange: (weighed: FoodItem) => void; onDone: () => void }) {
+function PortionWeight({
+  item,
+  isTyping,
+  onChange,
+  onDone,
+}: {
+  item: FoodItem;
+  isTyping: boolean;
+  onChange: (weighed: FoodItem) => void;
+  onDone: () => void;
+}) {
   const [text, setText] = useState('');
   return (
     <Field
       label="Weight (g), if you know it"
       hint="The values you entered stay the same."
+      error={amountProblem(text, { isTyping })}
       keyboardType="decimal-pad"
       value={text}
       onChangeText={(next) => {
@@ -239,13 +254,14 @@ const styles = StyleSheet.create({
   notes: { gap: space.sm },
   lines: { gap: space.xs },
   editor: { gap: space.lg },
-  /** The label of the field stands above the row, so the row lines up along its lower edge. */
-  stepper: { alignItems: 'flex-end' },
+  /** The row lines up along its upper edge, so that a message below the input leaves the buttons where they are. Its label stands above the row. */
+  stepper: { alignItems: 'flex-start' },
   /** The round buttons are not as tall as the input. This puts them level with its middle. */
-  steps: { gap: space.sm, marginBottom: (CONTROL - TOUCH) / 2 },
+  steps: { gap: space.sm, marginTop: (CONTROL - TOUCH) / 2 },
   grow: { flex: 1 },
   field: { gap: space.sm },
-  values: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: space.md },
+  /** Every label has room on one line, so the inputs of a row are level, and stay so when there is a message below one of them. */
+  values: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: space.md },
   /** More than a third of the row each, so a wide screen shows two side by side and never three with one left over. */
   value: { flexGrow: 1, flexShrink: 1, minWidth: '34%' },
 });

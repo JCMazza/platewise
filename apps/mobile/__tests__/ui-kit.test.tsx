@@ -618,6 +618,96 @@ describe('NumberField', () => {
   });
 });
 
+// Every key is stored at once, so the 1.23 on the way to “1,234” is too. With the last key the field has to ask, and to take that back.
+describe('NumberField with a text it cannot use', () => {
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+  const WHICH = 'Enter 1234 or 1,23';
+  const NO_NUMBER = 'Please enter a number';
+
+  /** One key after the other, as on a phone. */
+  const typeKeys = async (text: string) => {
+    for (let length = 1; length <= text.length; length += 1) await fireEvent.changeText(amount(), text.slice(0, length));
+  };
+
+  it('asks which number is meant, where every other problem of a field is told', async () => {
+    const onChange = jest.fn();
+    await render(<Amount start={100} onChange={onChange} />);
+    await typeKeys('1,234');
+    expect(onChange.mock.calls).toEqual([[1], [1], [1.2], [1.23], [100]]);
+    expect(amount()).toHaveDisplayValue('1,234');
+    expect(screen.getByText(WHICH)).toHaveStyle({ color: palettes.light.danger });
+    expect(amount()).toHaveProp('accessibilityHint', WHICH);
+    expect(announce.mock.calls).toEqual([[WHICH]]);
+  });
+
+  it.each([
+    ['1234', 1234],
+    ['1,23', 1.23],
+  ])('takes %s for an answer', async (answer, value) => {
+    const onChange = jest.fn();
+    await render(<Amount start={100} onChange={onChange} />);
+    await typeKeys('1,234');
+    await fireEvent.changeText(amount(), answer);
+    expect(onChange).toHaveBeenLastCalledWith(value);
+    expect(screen.queryByText(/enter/i)).toBeNull();
+  });
+
+  // It would otherwise show 1.2 by then, as if that had been typed, and say nothing.
+  it.each([
+    ['1,234', WHICH],
+    ['1,234.5', NO_NUMBER],
+  ])('goes on asking about “%s” when it is left', async (text, message) => {
+    await render(<Amount start={100} />);
+    await typeKeys(text);
+    await fireEvent(amount(), 'blur');
+    expect(amount()).toHaveDisplayValue(text);
+    expect(screen.getByText(message)).toBeOnTheScreen();
+  });
+
+  it('has nothing left to ask once the number changes from outside', async () => {
+    await render(<Amount start={100} />);
+    await typeKeys('1,234');
+    await fireEvent(amount(), 'blur');
+    await press('10 grams more');
+    expect(amount()).toHaveDisplayValue('110');
+    expect(screen.queryByText(WHICH)).toBeNull();
+  });
+
+  it('goes back to the number from before the typing also when one unclear text follows another', async () => {
+    const onChange = jest.fn();
+    await render(<Amount start={100} onChange={onChange} />);
+    await typeKeys('1,234');
+    await fireEvent(amount(), 'blur');
+    await fireEvent.changeText(amount(), '1,23');
+    await fireEvent.changeText(amount(), '1,235');
+    expect(onChange).toHaveBeenLastCalledWith(100);
+  });
+
+  it('leaves the number alone when the unclear one comes in one piece, as from the clipboard', async () => {
+    const onChange = jest.fn();
+    await render(<Amount start={100} onChange={onChange} />);
+    await fireEvent.changeText(amount(), '1,234');
+    expect(screen.getByText(WHICH)).toBeOnTheScreen();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each(['', '1,', '12.', '.', ','])('says nothing about %j, which may still become a number', async (text) => {
+    await render(<Amount start={100} />);
+    await fireEvent.changeText(amount(), text);
+    expect(screen.queryByText(/enter/i)).toBeNull();
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('asks for a number in place of letters, and shows the one it has once it is left', async () => {
+    await render(<Amount start={100} />);
+    await fireEvent.changeText(amount(), 'abc');
+    expect(screen.getByText(NO_NUMBER)).toBeOnTheScreen();
+    await fireEvent(amount(), 'blur');
+    expect(amount()).toHaveDisplayValue('100');
+    expect(screen.queryByText(NO_NUMBER)).toBeNull();
+  });
+});
+
 describe('NumberField as a field', () => {
   // Android selects the text once more the next time the field is laid out. With 150 typed over 100 that came after the 1,
   // and the 5 took its place: 50 g in the diary, and nothing on the screen to notice it by.

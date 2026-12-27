@@ -22,6 +22,15 @@ describe('a height in feet', () => {
   });
 });
 
+describe('a number that can be read in two ways', () => {
+  it('is no height and no weight until it is clear', () => {
+    expect(bodyFromForm(metric('175', '70.125'))).toMatchObject({ heightCm: 175, weightKg: undefined });
+    expect(bodyFromForm(metric('1.755', '70'))).toMatchObject({ heightCm: undefined, weightKg: 70 });
+    expect(bodyFromForm(imperial('5', '8.875', '154.325'))).toMatchObject({ heightCm: undefined, weightKg: undefined });
+    expect(bodyFromForm(metric('175', '70.13'))).toMatchObject({ heightCm: 175, weightKg: 70.13 });
+  });
+});
+
 describe('switching the units', () => {
   it('writes kilograms and centimetres as pounds, feet and inches', () => {
     expect(fields(withUnits(metric('175', '70'), 'imperial'))).toEqual(fields(imperial('5', '8.9', '154.3')));
@@ -50,6 +59,7 @@ describe('switching the units', () => {
     ['a decimal comma', metric('175', '70,5'), imperial('5', '8.9', '155.4')],
     ['something that is not a number', metric('17o', '-70'), imperial('', '', '')],
     ['inches that are not a number', imperial('5', 'nine', '154'), metric('', '69.9')],
+    ['a weight that can be read in two ways', metric('175', '70.125'), imperial('5', '8.9', '')],
   ])('carries over %s, and leaves empty what it cannot read', (_case, from, to) => {
     expect(fields(withUnits(from, to.units))).toEqual(fields(to));
   });
@@ -69,6 +79,7 @@ describe('switching the units', () => {
     ['feet without inches', imperial('6', '', '200')],
     ['half an inch and half a pound', imperial('5', '9.5', '154.5')],
     ['something that is not a number', metric('17o', 'abc')],
+    ['numbers that can be read in two ways', metric('1.755', '70.125')],
     ['an empty form', EMPTY],
   ])('gives back exactly what was typed after a switch there and back: %s', (_case, form) => {
     expect(fields(thereAndBack(form))).toEqual(fields(form));
