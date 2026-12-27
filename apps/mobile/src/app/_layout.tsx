@@ -23,8 +23,8 @@ void SplashScreen.preventAutoHideAsync();
 const MANY_DAYS = ['recent', 'trend'];
 /**
  * A day that cannot be read looks like one without meals, and with a damaged file it would stay like that. So the error screen
- * takes over. It does not for what goes through many days, which happens at every start: one damaged page somewhere in them must
- * not keep anybody from the days that can still be read.
+ * takes over. It does not for what goes through many days, which happens at every start: a damaged page from last week must not
+ * keep anybody from today and from logging.
  */
 const needsErrorScreen = (error: Error, { queryKey }: Query) => isDamaged(error) && !MANY_DAYS.some((name) => queryKey.includes(name));
 
